@@ -8,7 +8,7 @@ elements with no concrete benefit, and justify every extra tap or navigation ste
 
 ## Conventions
 
-- **Skin:** the cards use the dashboard's skin for colours, type and corners. They set no colours of their own except the dark band that keeps text readable on a cover.
+- **Skin:** the cards use the dashboard's skin for colours, type and corners. Words and buttons on a cover are white, and take the skin's text colour when no cover shows. Beyond that the cards set no colours of their own except the dark band that keeps text readable on a cover.
 - **Layout:** the Music page puts the player and the rooms beside the covers on a wide screen and above them on a tall one, or in a card under 520 wide. Under 480 the rooms and the tabs go into two columns and rows. A card finds its own width, so layout needs no setting.
 - **Covers first:** a tile is its cover with the name under it, on one line. Things without a cover, such as genres, get a wide tile with an icon.
 - **Naming:** a speaker is a "room" on the page, under its Music Assistant name unless the Rooms setting gives a shorter one. All rooms together are "Everywhere".

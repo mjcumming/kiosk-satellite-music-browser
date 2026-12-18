@@ -50,4 +50,11 @@ On a 1280 by 800 Echo Show with Music Assistant 2.10.16 and 2.11.0, between 2026
 - The Recent and Playlists choices for the Music page.
 - With the display set to other sizes: 720 by 1280, 1280 by 720, 788 by 394 and 360 by 640.
 
-Still open: a single room and more than four rooms on a screen, the built-in skins, screens other than that Echo Show, saved stations, and a very large library. Radio from an artist, a genre or a song has not run on a kiosk since 0.8.0 changed how it is asked for.
+Version 0.8.1 on 2026-12-17, on the same screen with Music Assistant 2.11.0, every speaker at volume 0 and the plays sent as plugin commands:
+
+- Radio from an artist, a genre and a song. Each started within 3 to 13 seconds, and each queue held 25 songs by 19 to 24 artists. A playlist still played as the playlist, with its 100 songs.
+- The other rooms stayed idle and every volume stayed where it was.
+- A single room: the page shows no room buttons and the player takes their place.
+- The four built-in skins, Default, Glass, Notebook and Wood, in dark on the screen with music playing, and in light as drawn by the dashboard editor's preview, which loads no covers. The light check found the white words on an empty player, fixed in 0.8.1.
+
+Still open: more than four rooms on a screen, which needs more speakers than that house has turned on; the light skins on a real screen with covers; screens other than that Echo Show; saved stations; and a very large library.

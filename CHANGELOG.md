@@ -8,6 +8,10 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 - An icon for Community Plugins and Browse plugins.
 
+### Fixed
+
+- In a light skin, the room, its volume and the previous, play and next buttons could not be read on the player while no cover showed. They were white on a light card. They now take the skin's text colour when there is no cover.
+
 ### Changed
 
 - Radio from an artist, a genre or a song is asked for as a Music Assistant radio playlist. The `radio_mode` option used before is deprecated in Music Assistant 2.11.

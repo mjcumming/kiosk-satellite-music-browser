@@ -119,7 +119,7 @@
                 "size": 19,
                 "max_lines": 1,
                 "weight": "bold",
-                "color": "#FFFFFF"
+                "color": "=art != null ? '#FFFFFF' : skin.text"
                },
                {
                 "type": "text",
@@ -127,7 +127,7 @@
                 "size": 17,
                 "max_lines": 1,
                 "weight": "medium",
-                "color": "#FFFFFF"
+                "color": "=art != null ? '#FFFFFF' : skin.text"
                }
               ]
              },
@@ -232,8 +232,8 @@
              "width": "=pw - 32",
              "height": 5,
              "radius": 3,
-             "color": "#FFFFFF",
-             "track": "rgba(255,255,255,0.32)",
+             "color": "=art != null ? '#FFFFFF' : skin.text",
+             "track": "=art != null ? 'rgba(255,255,255,0.32)' : skin.border",
              "visible": "=title != null && rm.duration != null"
             }
            },
@@ -262,7 +262,7 @@
                 "type": "icon",
                 "icon": "mdi:skip-previous",
                 "size": 38,
-                "color": "#FFFFFF"
+                "color": "=art != null ? '#FFFFFF' : skin.text"
                }
               },
               {
@@ -271,7 +271,7 @@
                "height": 70,
                "radius": 35,
                "align": "center",
-               "fill": "#F4F0E8",
+               "fill": "=art != null ? '#F4F0E8' : skin.text",
                "tap": {
                 "action": "navigate",
                 "navigation_path": "='ks://plugin/music-browser/' + 'playPause'"
@@ -280,7 +280,7 @@
                 "type": "icon",
                 "icon": "=playing ? 'mdi:pause' : 'mdi:play'",
                 "size": 42,
-                "color": "#141312"
+                "color": "=art != null ? '#141312' : skin.background"
                }
               },
               {
@@ -298,7 +298,7 @@
                 "type": "icon",
                 "icon": "mdi:skip-next",
                 "size": 38,
-                "color": "#FFFFFF"
+                "color": "=art != null ? '#FFFFFF' : skin.text"
                }
               }
              ]
@@ -761,7 +761,7 @@
               "size": 19,
               "max_lines": 1,
               "weight": "bold",
-              "color": "#FFFFFF"
+              "color": "=art != null ? '#FFFFFF' : skin.text"
              },
              {
               "type": "text",
@@ -769,7 +769,7 @@
               "size": 17,
               "max_lines": 1,
               "weight": "medium",
-              "color": "#FFFFFF"
+              "color": "=art != null ? '#FFFFFF' : skin.text"
              }
             ]
            },
@@ -874,8 +874,8 @@
            "width": "=pw - 32",
            "height": 5,
            "radius": 3,
-           "color": "#FFFFFF",
-           "track": "rgba(255,255,255,0.32)",
+           "color": "=art != null ? '#FFFFFF' : skin.text",
+           "track": "=art != null ? 'rgba(255,255,255,0.32)' : skin.border",
            "visible": "=title != null && rm.duration != null"
           }
          },
@@ -904,7 +904,7 @@
               "type": "icon",
               "icon": "mdi:skip-previous",
               "size": 38,
-              "color": "#FFFFFF"
+              "color": "=art != null ? '#FFFFFF' : skin.text"
              }
             },
             {
@@ -913,7 +913,7 @@
              "height": 70,
              "radius": 35,
              "align": "center",
-             "fill": "#F4F0E8",
+             "fill": "=art != null ? '#F4F0E8' : skin.text",
              "tap": {
               "action": "navigate",
               "navigation_path": "='ks://plugin/music-browser/' + 'playPause'"
@@ -922,7 +922,7 @@
               "type": "icon",
               "icon": "=playing ? 'mdi:pause' : 'mdi:play'",
               "size": 42,
-              "color": "#141312"
+              "color": "=art != null ? '#141312' : skin.background"
              }
             },
             {
@@ -940,7 +940,7 @@
               "type": "icon",
               "icon": "mdi:skip-next",
               "size": 38,
-              "color": "#FFFFFF"
+              "color": "=art != null ? '#FFFFFF' : skin.text"
              }
             }
            ]

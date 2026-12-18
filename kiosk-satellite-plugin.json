@@ -3,7 +3,7 @@
   "apiVersion": 1,
   "id": "music-browser",
   "name": "Music browser cards",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Two cards for native dashboards, in the dashboard's own skin: a Music page with a cover player, the rooms and your favorites, and a browser for playlists, radio, artists, albums and search. Both use Music Assistant, find the speakers by themselves and play with one tap.",
   "author": "Michael Cumming",
   "license": "MIT",

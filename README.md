@@ -67,7 +67,7 @@ If you write the dashboard in YAML, give each card the full width. Without `grid
 - **Everywhere** joins all the rooms when you choose something, and its volume buttons and mute work on all of them. It shows when Music Assistant says at least two of the rooms can play together. The page forgets Everywhere when you pick a room, when the plugin restarts, or after half an hour away from the cards.
 - With more than four room buttons, the fourth becomes **More…**, which lists the rest.
 - **Music off** stops the rooms on the page, or runs the action you chose in the settings.
-- The covers beside the player are your favorites: what has a heart in Music Assistant, without single songs. The page shows 11 of them and a **Browse** tile. It can show what was played recently, or your playlists, in their place.
+- The covers beside the player are your favorites: what has a heart in Music Assistant, without single songs. The page shows as many as fit, 11 on a 1280 by 800 screen, and a **Browse** tile. It can show what was played recently, or your playlists, in their place.
 - While a dock such as a timer takes the right side of the screen, the page shows two columns of covers.
 
 ## The Music browser

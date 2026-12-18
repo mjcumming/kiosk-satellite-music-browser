@@ -172,8 +172,10 @@ card = {
 # ---- The Music page: the player and the rooms on the left, Favorites on the right ----
 
 SCRIM = "rgba(10,8,8,0.55)"
-def key(icon, tap, size=52, icon_size=28, **extra):
-    return box({"type": "icon", "icon": icon, "size": icon_size, "color": "#FFFFFF"},
+# White on a cover, which is darkened behind the words. Without a cover the card shows, light or dark as the skin has it.
+ON_COVER = "=art != null ? '#FFFFFF' : skin.text"
+def key(icon, tap, size=52, icon_size=28, color="#FFFFFF", **extra):
+    return box({"type": "icon", "icon": icon, "size": icon_size, "color": color},
                **{"width": size, "height": size, "radius": size / 2, "align": "center", "fill": SCRIM, "tap": tap, **extra})
 
 
@@ -188,20 +190,20 @@ player = {"type": "stack", "width": "=pw", "height": "=ph", "children": [
     box({"type": "column", "align": "start", "children": [
         {"type": "row", "gap": 8, "fill": True, "children": [
             {"type": "column", "flex": 1, "align": "start", "children": [
-                text("=rm.name ?? ''", 19, weight="bold", color="#FFFFFF"),
-                text("=level == null ? '' : muted ? 'Muted' : level + '%'", 17, weight="medium", color="#FFFFFF")]},
+                text("=rm.name ?? ''", 19, weight="bold", color=ON_COVER),
+                text("=level == null ? '' : muted ? 'Muted' : level + '%'", 17, weight="medium", color=ON_COVER)]},
             key("=muted ? 'mdi:volume-off' : 'mdi:volume-high'", link("'mute'"), visible="=level != null"),
             key("mdi:minus", link("'volume/down'"), visible="=level != null"), key("mdi:plus", link("'volume/up'"), visible="=level != null")]},
         {"type": "spacer", "size": "=ph - 32 - 52 - 146"},
-        box(text("=title ?? 'Nothing playing'", 25, weight="bold", color="=art != null ? '#FFFFFF' : skin.text"), width="=pw - 32", height=34, align="left"),
+        box(text("=title ?? 'Nothing playing'", 25, weight="bold", color=ON_COVER), width="=pw - 32", height=34, align="left"),
         box(text("=title == null ? rm.note ?? '' : rm.artist ?? ''", 17, color="=art != null ? '#F0ECE6' : skin.muted"), width="=pw - 32", height=24, align="left"),
-        box({"type": "progress", "value": "=clamp((rm.began == null ? rm.elapsed ?? 0 : now.second * 0 + now.ms / 1000 - rm.began) / max(rm.duration ?? 1, 1), 0, 1)", "width": "=pw - 32", "height": 5, "radius": 3, "color": "#FFFFFF", "track": "rgba(255,255,255,0.32)",
+        box({"type": "progress", "value": "=clamp((rm.began == null ? rm.elapsed ?? 0 : now.second * 0 + now.ms / 1000 - rm.began) / max(rm.duration ?? 1, 1), 0, 1)", "width": "=pw - 32", "height": 5, "radius": 3, "color": ON_COVER, "track": "=art != null ? 'rgba(255,255,255,0.32)' : skin.border",
              "visible": "=title != null && rm.duration != null"}, height=16, width="=pw - 32", align="center"),
         box({"type": "row", "gap": 26, "children": [
-            key("mdi:skip-previous", link("'previous'"), 60, 38, fill=CLEAR),
-            box({"type": "icon", "icon": "=playing ? 'mdi:pause' : 'mdi:play'", "size": 42, "color": "#141312"},
-                width=70, height=70, radius=35, align="center", fill="#F4F0E8", tap=link("'playPause'")),
-            key("mdi:skip-next", link("'next'"), 60, 38, fill=CLEAR)]},
+            key("mdi:skip-previous", link("'previous'"), 60, 38, color=ON_COVER, fill=CLEAR),
+            box({"type": "icon", "icon": "=playing ? 'mdi:pause' : 'mdi:play'", "size": 42, "color": "=art != null ? '#141312' : skin.background"},
+                width=70, height=70, radius=35, align="center", fill="=art != null ? '#F4F0E8' : skin.text", tap=link("'playPause'")),
+            key("mdi:skip-next", link("'next'"), 60, 38, color=ON_COVER, fill=CLEAR)]},
             width="=pw - 32", height=72, align="center", opacity="=title == null ? 0.4 : 1")]},
         width="=pw", height="=ph", padding=16)],
     "tap": {"action": "player", "command": "now_playing"}}
