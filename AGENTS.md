@@ -2,7 +2,7 @@
 
 For AI coding agents (Claude Code, Codex, Cursor, Copilot). The same rules apply to people.
 
-TODO(kickoff): one sentence on what kiosk-satellite-music-browser is.
+kiosk-satellite-music-browser is a Kiosk Satellite plugin with two cards for native dashboards, the Music page and the Music browser, that play music from Music Assistant.
 
 ## Before any code
 
@@ -21,11 +21,23 @@ in a commit of their own.
 
 ## Commands (profile: other)
 
-TODO(kickoff): how to build, check and test this project, in one block of commands.
+Python 3, a JDK and an Android SDK with a platform and build-tools. Set `JAVA_HOME` and `ANDROID_HOME` as needed.
+
+```sh
+python3 tools/gen_card.py   # after a change to a card: writes assets/cards/*.json
+python3 tools/test.py       # the template check and the automated test, under a minute
+python3 tools/build.py      # dist/music-browser-<version>.zip, for Install from ZIP
+```
 
 ## Project rules
 
-TODO(kickoff): boundaries specific to this project: what it must never touch, sibling repositories, live systems.
+- Change a card in `tools/gen_card.py`, never in `assets/cards/*.json`, and commit what it writes.
+- `sdk/`, `tools/build.py`, `tools/android_sdk.py`, `tools/plugin_manifest.py`, `tools/plugin_assets.py` and `.github/workflows/build.yml` are copies from the [plugin template](https://github.com/jxlarrea/kiosk-satellite-plugins). Don't edit them. To update them, copy them again from there. Its `docs/` are the reference for the SDK, card templates and release rules.
+- The plugin ID `music-browser` never changes.
+- The maintainer publishes releases, changes the repository's visibility and submits to Community Plugins. Never attach files to a release by hand.
+- The maintainer's kiosks and speakers are live, in a house where people are. Touch them only when asked. Then keep every speaker at volume 0 (the − and + buttons unmute), and look at the screen before every remote tap.
+- A setting whose name is longer than about 60 characters makes the plugin fail to install with "Invalid name".
+- In a card template, two `repeat` blocks nested in one row draw only the first, without an error.
 
 <!-- kit:shared:begin (from project-kit; change it there, not here) -->
 ## Working rules

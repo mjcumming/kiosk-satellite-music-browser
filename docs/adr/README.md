@@ -10,3 +10,6 @@ date from the system, and add a row below.
 | # | Decision | Status |
 |---|---|---|
 | [0001](0001-record-architecture-decisions.md) | Record architecture decisions | Accepted |
+| [0002](0002-a-play-leaves-other-rooms-and-volumes-alone.md) | A play leaves other rooms and volumes alone | Accepted |
+| [0003](0003-know-nothing-about-music-providers.md) | Know nothing about music providers | Accepted |
+| [0004](0004-build-in-nothing-of-one-house.md) | Build in nothing of one house | Accepted |
