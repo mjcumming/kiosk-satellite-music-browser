@@ -1,0 +1,1020 @@
+{
+ "type": "column",
+ "shell": false,
+ "align": "start",
+ "let": {
+  "lib": "=data.lib",
+  "ui": "=data.ui",
+  "steps": "=data.lib.steps ?? []",
+  "full": "=data.size.browser ?? (data.lib.width ?? 961) - 136",
+  "gap": "=14",
+  "cols": "=config.columns ?? (full < 440 ? 3 : full < 700 ? 4 : full < 1000 ? 5 : 6)",
+  "slim": "=full < 480",
+  "squeeze": "=slim ? min(1.3, (full - 16) / 288) : min(1, (full - 40) / 568)",
+  "w": "=floor((full - gap * (cols - 1)) / cols)",
+  "fc": "=clamp(round(cols * 0.6), 2, 4)",
+  "fw": "=floor((full - gap * (fc - 1)) / fc)",
+  "own": "=map(filter(config.genres ?? [], e => contains(state(e.entity ?? e) ?? '', ' | ')), e => state(e.entity ?? e))"
+ },
+ "children": [
+  {
+   "type": "texture",
+   "renderer": "ruler",
+   "height": 1,
+   "args": {
+    "card": "browser"
+   }
+  },
+  {
+   "type": "box",
+   "width": "=full",
+   "visible": "=!slim",
+   "child": {
+    "type": "row",
+    "fill": true,
+    "gap": 8,
+    "children": [
+     {
+      "type": "box",
+      "height": 40,
+      "radius": 20,
+      "padding": 0,
+      "align": "center",
+      "fill": "=lib.tab == 'favorites' ? skin.text : 'rgba(150,185,255,0.10)'",
+      "border": "rgba(190,215,255,0.22)",
+      "border_width": 1,
+      "tap": {
+       "action": "navigate",
+       "navigation_path": "='ks://plugin/music-browser/' + 'tab/favorites'"
+      },
+      "width": "=floor(108 * squeeze)",
+      "child": {
+       "type": "text",
+       "text": "Favorites",
+       "size": 17,
+       "max_lines": 1,
+       "weight": "bold",
+       "color": "=lib.tab == 'favorites' ? skin.background : skin.text"
+      }
+     },
+     {
+      "type": "box",
+      "height": 40,
+      "radius": 20,
+      "padding": 0,
+      "align": "center",
+      "fill": "=lib.tab == 'playlists' ? skin.text : 'rgba(150,185,255,0.10)'",
+      "border": "rgba(190,215,255,0.22)",
+      "border_width": 1,
+      "tap": {
+       "action": "navigate",
+       "navigation_path": "='ks://plugin/music-browser/' + 'tab/playlists'"
+      },
+      "width": "=floor(104 * squeeze)",
+      "child": {
+       "type": "text",
+       "text": "Playlists",
+       "size": 17,
+       "max_lines": 1,
+       "weight": "bold",
+       "color": "=lib.tab == 'playlists' ? skin.background : skin.text"
+      }
+     },
+     {
+      "type": "box",
+      "height": 40,
+      "radius": 20,
+      "padding": 0,
+      "align": "center",
+      "fill": "=lib.tab == 'radio' ? skin.text : 'rgba(150,185,255,0.10)'",
+      "border": "rgba(190,215,255,0.22)",
+      "border_width": 1,
+      "tap": {
+       "action": "navigate",
+       "navigation_path": "='ks://plugin/music-browser/' + 'tab/radio'"
+      },
+      "width": "=floor(76 * squeeze)",
+      "child": {
+       "type": "text",
+       "text": "Radio",
+       "size": 17,
+       "max_lines": 1,
+       "weight": "bold",
+       "color": "=lib.tab == 'radio' ? skin.background : skin.text"
+      }
+     },
+     {
+      "type": "box",
+      "height": 40,
+      "radius": 20,
+      "padding": 0,
+      "align": "center",
+      "fill": "=lib.tab == 'artists' ? skin.text : 'rgba(150,185,255,0.10)'",
+      "border": "rgba(190,215,255,0.22)",
+      "border_width": 1,
+      "tap": {
+       "action": "navigate",
+       "navigation_path": "='ks://plugin/music-browser/' + 'tab/artists'"
+      },
+      "width": "=floor(86 * squeeze)",
+      "child": {
+       "type": "text",
+       "text": "Artists",
+       "size": 17,
+       "max_lines": 1,
+       "weight": "bold",
+       "color": "=lib.tab == 'artists' ? skin.background : skin.text"
+      }
+     },
+     {
+      "type": "box",
+      "height": 40,
+      "radius": 20,
+      "padding": 0,
+      "align": "center",
+      "fill": "=lib.tab == 'albums' ? skin.text : 'rgba(150,185,255,0.10)'",
+      "border": "rgba(190,215,255,0.22)",
+      "border_width": 1,
+      "tap": {
+       "action": "navigate",
+       "navigation_path": "='ks://plugin/music-browser/' + 'tab/albums'"
+      },
+      "width": "=floor(88 * squeeze)",
+      "child": {
+       "type": "text",
+       "text": "Albums",
+       "size": 17,
+       "max_lines": 1,
+       "weight": "bold",
+       "color": "=lib.tab == 'albums' ? skin.background : skin.text"
+      }
+     },
+     {
+      "type": "box",
+      "width": "=floor(106 * squeeze)",
+      "height": 40,
+      "radius": 20,
+      "align": "center",
+      "fill": "=lib.tab == 'search' ? skin.text : 'rgba(150,185,255,0.10)'",
+      "border": "rgba(190,215,255,0.22)",
+      "border_width": 1,
+      "tap": {
+       "action": "navigate",
+       "navigation_path": "='ks://plugin/music-browser/' + 'search/' + encode(value)",
+       "input": {
+        "type": "text",
+        "title": "Search music",
+        "placeholder": "Artist, song, album, playlist or station",
+        "max_length": 100
+       }
+      },
+      "child": {
+       "type": "row",
+       "gap": 6,
+       "children": [
+        {
+         "type": "icon",
+         "icon": "mdi:magnify",
+         "size": 22,
+         "color": "=lib.tab == 'search' ? skin.background : skin.text"
+        },
+        {
+         "type": "text",
+         "text": "Search",
+         "size": 17,
+         "max_lines": 1,
+         "weight": "bold",
+         "color": "=lib.tab == 'search' ? skin.background : skin.text"
+        }
+       ]
+      }
+     },
+     {
+      "type": "box",
+      "flex": 1,
+      "height": 40,
+      "align": "right",
+      "visible": "=full > 760",
+      "tap": {
+       "action": "navigate",
+       "navigation_path": "=config.home ?? ''"
+      },
+      "child": {
+       "type": "row",
+       "gap": 6,
+       "children": [
+        {
+         "type": "icon",
+         "icon": "mdi:speaker",
+         "size": 20,
+         "color": "skin.muted"
+        },
+        {
+         "type": "text",
+         "text": "=(data.room.name ?? '') == '' ? 'No speaker' : data.room.name",
+         "size": 15,
+         "max_lines": 1,
+         "color": "skin.muted"
+        }
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "type": "column",
+   "align": "start",
+   "gap": 8,
+   "visible": "=slim",
+   "children": [
+    {
+     "type": "row",
+     "gap": 8,
+     "children": [
+      {
+       "type": "box",
+       "height": 40,
+       "radius": 20,
+       "padding": 0,
+       "align": "center",
+       "fill": "=lib.tab == 'favorites' ? skin.text : 'rgba(150,185,255,0.10)'",
+       "border": "rgba(190,215,255,0.22)",
+       "border_width": 1,
+       "tap": {
+        "action": "navigate",
+        "navigation_path": "='ks://plugin/music-browser/' + 'tab/favorites'"
+       },
+       "width": "=floor(108 * squeeze)",
+       "child": {
+        "type": "text",
+        "text": "Favorites",
+        "size": 17,
+        "max_lines": 1,
+        "weight": "bold",
+        "color": "=lib.tab == 'favorites' ? skin.background : skin.text"
+       }
+      },
+      {
+       "type": "box",
+       "height": 40,
+       "radius": 20,
+       "padding": 0,
+       "align": "center",
+       "fill": "=lib.tab == 'playlists' ? skin.text : 'rgba(150,185,255,0.10)'",
+       "border": "rgba(190,215,255,0.22)",
+       "border_width": 1,
+       "tap": {
+        "action": "navigate",
+        "navigation_path": "='ks://plugin/music-browser/' + 'tab/playlists'"
+       },
+       "width": "=floor(104 * squeeze)",
+       "child": {
+        "type": "text",
+        "text": "Playlists",
+        "size": 17,
+        "max_lines": 1,
+        "weight": "bold",
+        "color": "=lib.tab == 'playlists' ? skin.background : skin.text"
+       }
+      },
+      {
+       "type": "box",
+       "height": 40,
+       "radius": 20,
+       "padding": 0,
+       "align": "center",
+       "fill": "=lib.tab == 'radio' ? skin.text : 'rgba(150,185,255,0.10)'",
+       "border": "rgba(190,215,255,0.22)",
+       "border_width": 1,
+       "tap": {
+        "action": "navigate",
+        "navigation_path": "='ks://plugin/music-browser/' + 'tab/radio'"
+       },
+       "width": "=floor(76 * squeeze)",
+       "child": {
+        "type": "text",
+        "text": "Radio",
+        "size": 17,
+        "max_lines": 1,
+        "weight": "bold",
+        "color": "=lib.tab == 'radio' ? skin.background : skin.text"
+       }
+      }
+     ]
+    },
+    {
+     "type": "row",
+     "gap": 8,
+     "children": [
+      {
+       "type": "box",
+       "height": 40,
+       "radius": 20,
+       "padding": 0,
+       "align": "center",
+       "fill": "=lib.tab == 'artists' ? skin.text : 'rgba(150,185,255,0.10)'",
+       "border": "rgba(190,215,255,0.22)",
+       "border_width": 1,
+       "tap": {
+        "action": "navigate",
+        "navigation_path": "='ks://plugin/music-browser/' + 'tab/artists'"
+       },
+       "width": "=floor(86 * squeeze)",
+       "child": {
+        "type": "text",
+        "text": "Artists",
+        "size": 17,
+        "max_lines": 1,
+        "weight": "bold",
+        "color": "=lib.tab == 'artists' ? skin.background : skin.text"
+       }
+      },
+      {
+       "type": "box",
+       "height": 40,
+       "radius": 20,
+       "padding": 0,
+       "align": "center",
+       "fill": "=lib.tab == 'albums' ? skin.text : 'rgba(150,185,255,0.10)'",
+       "border": "rgba(190,215,255,0.22)",
+       "border_width": 1,
+       "tap": {
+        "action": "navigate",
+        "navigation_path": "='ks://plugin/music-browser/' + 'tab/albums'"
+       },
+       "width": "=floor(88 * squeeze)",
+       "child": {
+        "type": "text",
+        "text": "Albums",
+        "size": 17,
+        "max_lines": 1,
+        "weight": "bold",
+        "color": "=lib.tab == 'albums' ? skin.background : skin.text"
+       }
+      },
+      {
+       "type": "box",
+       "width": "=floor(106 * squeeze)",
+       "height": 40,
+       "radius": 20,
+       "align": "center",
+       "fill": "=lib.tab == 'search' ? skin.text : 'rgba(150,185,255,0.10)'",
+       "border": "rgba(190,215,255,0.22)",
+       "border_width": 1,
+       "tap": {
+        "action": "navigate",
+        "navigation_path": "='ks://plugin/music-browser/' + 'search/' + encode(value)",
+        "input": {
+         "type": "text",
+         "title": "Search music",
+         "placeholder": "Artist, song, album, playlist or station",
+         "max_length": 100
+        }
+       },
+       "child": {
+        "type": "row",
+        "gap": 6,
+        "children": [
+         {
+          "type": "icon",
+          "icon": "mdi:magnify",
+          "size": 22,
+          "color": "=lib.tab == 'search' ? skin.background : skin.text"
+         },
+         {
+          "type": "text",
+          "text": "Search",
+          "size": 17,
+          "max_lines": 1,
+          "weight": "bold",
+          "color": "=lib.tab == 'search' ? skin.background : skin.text"
+         }
+        ]
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "type": "box",
+   "margin": [
+    18,
+    0,
+    0,
+    0
+   ],
+   "visible": "=lib.tab == 'radio' && len(own) > 0",
+   "let": {
+    "style": "='flat'"
+   },
+   "child": {
+    "type": "column",
+    "align": "start",
+    "gap": 10,
+    "children": [
+     {
+      "type": "text",
+      "text": "Genres",
+      "size": 20,
+      "max_lines": 1,
+      "weight": "bold"
+     },
+     {
+      "type": "repeat",
+      "items": "=filter(steps, i => i * fc < len(own))",
+      "as": "r",
+      "gap": 14,
+      "template": {
+       "type": "repeat",
+       "direction": "row",
+       "gap": "=gap",
+       "as": "raw",
+       "items": "=slice(own, r * fc, (r + 1) * fc)",
+       "template": {
+        "type": "box",
+        "width": "=fw",
+        "height": 68,
+        "radius": 14,
+        "padding": [
+         6,
+         10,
+         6,
+         10
+        ],
+        "fill": "rgba(150,185,255,0.10)",
+        "border": "rgba(190,215,255,0.22)",
+        "border_width": 1,
+        "align": "left",
+        "let": {
+         "a": "=find(steps, i => slice(raw, i, i + 3) == ' | ')",
+         "rest": "=slice(raw, a + 3)",
+         "b": "=find(steps, i => slice(rest, i, i + 3) == ' | ')",
+         "plist": "=b == null ? rest : slice(rest, b + 3)",
+         "puri": "='find:' + plist",
+         "pname": "=slice(raw, 0, a)",
+         "psub": "=plist",
+         "pimg": "=''",
+         "picon": "='mdi:music-circle'",
+         "st": "=ui.uri == puri ? ui.state : ''"
+        },
+        "tap": {
+         "action": "navigate",
+         "navigation_path": "='ks://plugin/music-browser/' + 'play/' + encode(puri) + '/' + encode(pname) + '/' + encode(config.home ?? '-')"
+        },
+        "child": {
+         "type": "row",
+         "gap": 12,
+         "children": [
+          {
+           "type": "stack",
+           "width": 48,
+           "height": 48,
+           "children": [
+            {
+             "type": "box",
+             "radius": 10,
+             "fill": "skin.card",
+             "align": "center",
+             "visible": "=pimg == ''",
+             "child": {
+              "type": "icon",
+              "icon": "=picon",
+              "size": "=48 * 0.4",
+              "color": "skin.muted"
+             }
+            },
+            {
+             "type": "image",
+             "src": "='' + data.lib.base + '/imageproxy/' + pimg + '?size=256&fmt=jpg'",
+             "width": "=48",
+             "height": "=48",
+             "fit": "cover",
+             "radius": 10,
+             "visible": "=pimg != ''"
+            },
+            {
+             "type": "box",
+             "radius": 10,
+             "visible": "=st != ''",
+             "align": "center",
+             "padding": 4,
+             "fill": "=st == 'failed' ? 'rgba(8,16,31,0.85)' : 'rgba(8,16,31,0.6)'",
+             "child": {
+              "type": "column",
+              "gap": 6,
+              "children": [
+               {
+                "type": "icon",
+                "size": 28,
+                "color": "skin.text",
+                "icon": "=st == 'playing' ? 'mdi:equalizer' : st == 'failed' ? 'mdi:alert-circle-outline' : 'mdi:progress-clock'",
+                "visible": "=st != 'failed' || w >= 140 || style == 'flat'"
+               },
+               {
+                "type": "text",
+                "visible": "=st == 'failed' && style != 'flat'",
+                "text": "=ui.why ?? ''",
+                "size": "=w < 140 ? 12 : 13",
+                "max_lines": "=w < 140 ? 6 : 4",
+                "align": "center"
+               }
+              ]
+             }
+            }
+           ]
+          },
+          {
+           "type": "column",
+           "align": "start",
+           "gap": 2,
+           "children": [
+            {
+             "type": "box",
+             "width": "=fw - 86",
+             "align": "left",
+             "child": {
+              "type": "text",
+              "text": "=pname",
+              "size": 16,
+              "max_lines": 1,
+              "weight": "bold"
+             }
+            },
+            {
+             "type": "box",
+             "height": 22,
+             "width": "=fw - 86",
+             "radius": 11,
+             "align": "=st == '' ? 'left' : 'center'",
+             "fill": "=st == 'starting' ? skin.primary : 'rgba(0,0,0,0)'",
+             "child": {
+              "type": "text",
+              "text": "=st == 'starting' ? 'Starting…' : st == 'playing' ? 'Playing' : st == 'failed' ? 'Didn’t start' : psub",
+              "size": 14,
+              "max_lines": 1,
+              "weight": "=st == '' ? 'medium' : 'bold'",
+              "color": "=st == 'starting' ? skin.background : st == 'playing' ? skin.fill : st == 'failed' ? '#FFB74D' : skin.muted"
+             },
+             "visible": "=st != 'failed'"
+            },
+            {
+             "type": "box",
+             "width": "=fw - 86",
+             "align": "left",
+             "visible": "=st == 'failed'",
+             "child": {
+              "type": "text",
+              "text": "='Didn’t start: ' + (ui.why ?? '')",
+              "size": 13,
+              "weight": "medium",
+              "max_lines": 2,
+              "color": "#FFB74D"
+             }
+            }
+           ]
+          }
+         ]
+        }
+       }
+      }
+     }
+    ]
+   }
+  },
+  {
+   "type": "repeat",
+   "items": "=filter(lib.sections ?? [], x => x.title != 'Recent' || config.recent)",
+   "as": "s",
+   "template": {
+    "type": "column",
+    "align": "start",
+    "let": {
+     "style": "=s.style",
+     "items": "=s.title == 'Recent' ? slice(s.items, 0, cols) : s.items"
+    },
+    "children": [
+     {
+      "type": "box",
+      "margin": [
+       18,
+       0,
+       0,
+       0
+      ],
+      "visible": "=lib.tab != 'favorites'",
+      "child": {
+       "type": "text",
+       "text": "=s.title",
+       "size": 20,
+       "max_lines": 1,
+       "weight": "bold"
+      }
+     },
+     {
+      "type": "box",
+      "margin": [
+       10,
+       0,
+       0,
+       0
+      ],
+      "visible": "=len(s.letters ?? []) > 0",
+      "child": {
+       "type": "repeat",
+       "direction": "row",
+       "gap": 8,
+       "items": "=s.letters",
+       "as": "g",
+       "template": {
+        "type": "box",
+        "height": 40,
+        "radius": 20,
+        "padding": 0,
+        "align": "center",
+        "fill": "=g.on ? skin.text : 'rgba(150,185,255,0.10)'",
+        "border": "rgba(190,215,255,0.22)",
+        "border_width": 1,
+        "tap": {
+         "action": "navigate",
+         "navigation_path": "='ks://plugin/music-browser/' + 'jump/' + encode(g.key)"
+        },
+        "width": "=floor((full - 8 * (len(s.letters) - 1)) / len(s.letters))",
+        "child": {
+         "type": "text",
+         "text": "=g.label",
+         "size": 15,
+         "max_lines": 1,
+         "weight": "bold",
+         "color": "=g.on ? skin.background : skin.text"
+        }
+       }
+      }
+     },
+     {
+      "type": "box",
+      "margin": [
+       10,
+       0,
+       0,
+       0
+      ],
+      "visible": "=style != 'flat' && len(items) > 0",
+      "child": {
+       "type": "repeat",
+       "items": "=filter(steps, i => i * cols < len(items))",
+       "as": "r",
+       "gap": 14,
+       "template": {
+        "type": "repeat",
+        "direction": "row",
+        "gap": "=gap",
+        "as": "p",
+        "items": "=slice(items, r * cols, (r + 1) * cols)",
+        "template": {
+         "type": "box",
+         "width": "=w",
+         "let": {
+          "puri": "=p.uri",
+          "pname": "=p.name",
+          "psub": "=p.sub",
+          "pimg": "=p.img",
+          "picon": "=p.icon",
+          "st": "=ui.uri == puri ? ui.state : ''"
+         },
+         "tap": {
+          "action": "navigate",
+          "navigation_path": "='ks://plugin/music-browser/' + 'play/' + encode(puri) + '/' + encode(pname) + '/' + encode(config.home ?? '-')"
+         },
+         "child": {
+          "type": "column",
+          "align": "=style == 'round' ? 'center' : 'start'",
+          "gap": 2,
+          "children": [
+           {
+            "type": "stack",
+            "width": "=w",
+            "height": "=w",
+            "children": [
+             {
+              "type": "box",
+              "radius": "=style == 'round' ? w / 2 : 14",
+              "fill": "skin.card",
+              "align": "center",
+              "visible": "=pimg == ''",
+              "child": {
+               "type": "icon",
+               "icon": "=picon",
+               "size": "=w * 0.4",
+               "color": "skin.muted"
+              }
+             },
+             {
+              "type": "image",
+              "src": "='' + data.lib.base + '/imageproxy/' + pimg + '?size=256&fmt=jpg'",
+              "width": "=w",
+              "height": "=w",
+              "fit": "cover",
+              "radius": "=style == 'round' ? w / 2 : 14",
+              "visible": "=pimg != ''"
+             },
+             {
+              "type": "box",
+              "radius": "=style == 'round' ? w / 2 : 14",
+              "visible": "=st != ''",
+              "align": "center",
+              "padding": 4,
+              "fill": "=st == 'failed' ? 'rgba(8,16,31,0.85)' : 'rgba(8,16,31,0.6)'",
+              "child": {
+               "type": "column",
+               "gap": 6,
+               "children": [
+                {
+                 "type": "icon",
+                 "size": "=st == 'failed' ? 32 : 52",
+                 "color": "skin.text",
+                 "icon": "=st == 'playing' ? 'mdi:equalizer' : st == 'failed' ? 'mdi:alert-circle-outline' : 'mdi:progress-clock'",
+                 "visible": "=st != 'failed' || w >= 140 || style == 'flat'"
+                },
+                {
+                 "type": "text",
+                 "visible": "=st == 'failed' && style != 'flat'",
+                 "text": "=ui.why ?? ''",
+                 "size": "=w < 140 ? 12 : 13",
+                 "max_lines": "=w < 140 ? 6 : 4",
+                 "align": "center"
+                }
+               ]
+              }
+             }
+            ]
+           },
+           {
+            "type": "spacer",
+            "size": 4
+           },
+           {
+            "type": "text",
+            "text": "=pname",
+            "size": 16,
+            "max_lines": 1,
+            "weight": "bold"
+           },
+           {
+            "type": "box",
+            "height": 22,
+            "width": "=w",
+            "radius": 11,
+            "align": "=st == '' && style != 'round' ? 'left' : 'center'",
+            "fill": "=st == 'starting' ? skin.primary : 'rgba(0,0,0,0)'",
+            "child": {
+             "type": "text",
+             "text": "=st == 'starting' ? 'Starting…' : st == 'playing' ? 'Playing' : st == 'failed' ? 'Didn’t start' : psub",
+             "size": 14,
+             "max_lines": 1,
+             "weight": "=st == '' ? 'medium' : 'bold'",
+             "color": "=st == 'starting' ? skin.background : st == 'playing' ? skin.fill : st == 'failed' ? '#FFB74D' : skin.muted"
+            }
+           }
+          ]
+         }
+        }
+       }
+      }
+     },
+     {
+      "type": "box",
+      "margin": [
+       10,
+       0,
+       0,
+       0
+      ],
+      "visible": "=style == 'flat' && len(items) > 0",
+      "child": {
+       "type": "repeat",
+       "items": "=filter(steps, i => i * fc < len(items))",
+       "as": "r",
+       "gap": 14,
+       "template": {
+        "type": "repeat",
+        "direction": "row",
+        "gap": "=gap",
+        "as": "p",
+        "items": "=slice(items, r * fc, (r + 1) * fc)",
+        "template": {
+         "type": "box",
+         "width": "=fw",
+         "height": 68,
+         "radius": 14,
+         "padding": [
+          6,
+          10,
+          6,
+          10
+         ],
+         "fill": "rgba(150,185,255,0.10)",
+         "border": "rgba(190,215,255,0.22)",
+         "border_width": 1,
+         "align": "left",
+         "let": {
+          "puri": "=p.uri",
+          "pname": "=p.name",
+          "psub": "=p.sub",
+          "pimg": "=p.img",
+          "picon": "=p.icon",
+          "st": "=ui.uri == puri ? ui.state : ''"
+         },
+         "tap": {
+          "action": "navigate",
+          "navigation_path": "='ks://plugin/music-browser/' + 'play/' + encode(puri) + '/' + encode(pname) + '/' + encode(config.home ?? '-')"
+         },
+         "child": {
+          "type": "row",
+          "gap": 12,
+          "children": [
+           {
+            "type": "stack",
+            "width": 48,
+            "height": 48,
+            "children": [
+             {
+              "type": "box",
+              "radius": 10,
+              "fill": "skin.card",
+              "align": "center",
+              "visible": "=pimg == ''",
+              "child": {
+               "type": "icon",
+               "icon": "=picon",
+               "size": "=48 * 0.4",
+               "color": "skin.muted"
+              }
+             },
+             {
+              "type": "image",
+              "src": "='' + data.lib.base + '/imageproxy/' + pimg + '?size=256&fmt=jpg'",
+              "width": "=48",
+              "height": "=48",
+              "fit": "cover",
+              "radius": 10,
+              "visible": "=pimg != ''"
+             },
+             {
+              "type": "box",
+              "radius": 10,
+              "visible": "=st != ''",
+              "align": "center",
+              "padding": 4,
+              "fill": "=st == 'failed' ? 'rgba(8,16,31,0.85)' : 'rgba(8,16,31,0.6)'",
+              "child": {
+               "type": "column",
+               "gap": 6,
+               "children": [
+                {
+                 "type": "icon",
+                 "size": 28,
+                 "color": "skin.text",
+                 "icon": "=st == 'playing' ? 'mdi:equalizer' : st == 'failed' ? 'mdi:alert-circle-outline' : 'mdi:progress-clock'",
+                 "visible": "=st != 'failed' || w >= 140 || style == 'flat'"
+                },
+                {
+                 "type": "text",
+                 "visible": "=st == 'failed' && style != 'flat'",
+                 "text": "=ui.why ?? ''",
+                 "size": "=w < 140 ? 12 : 13",
+                 "max_lines": "=w < 140 ? 6 : 4",
+                 "align": "center"
+                }
+               ]
+              }
+             }
+            ]
+           },
+           {
+            "type": "column",
+            "align": "start",
+            "gap": 2,
+            "children": [
+             {
+              "type": "box",
+              "width": "=fw - 86",
+              "align": "left",
+              "child": {
+               "type": "text",
+               "text": "=pname",
+               "size": 16,
+               "max_lines": 1,
+               "weight": "bold"
+              }
+             },
+             {
+              "type": "box",
+              "height": 22,
+              "width": "=fw - 86",
+              "radius": 11,
+              "align": "=st == '' ? 'left' : 'center'",
+              "fill": "=st == 'starting' ? skin.primary : 'rgba(0,0,0,0)'",
+              "child": {
+               "type": "text",
+               "text": "=st == 'starting' ? 'Starting…' : st == 'playing' ? 'Playing' : st == 'failed' ? 'Didn’t start' : psub",
+               "size": 14,
+               "max_lines": 1,
+               "weight": "=st == '' ? 'medium' : 'bold'",
+               "color": "=st == 'starting' ? skin.background : st == 'playing' ? skin.fill : st == 'failed' ? '#FFB74D' : skin.muted"
+              },
+              "visible": "=st != 'failed'"
+             },
+             {
+              "type": "box",
+              "width": "=fw - 86",
+              "align": "left",
+              "visible": "=st == 'failed'",
+              "child": {
+               "type": "text",
+               "text": "='Didn’t start: ' + (ui.why ?? '')",
+               "size": 13,
+               "weight": "medium",
+               "max_lines": 2,
+               "color": "#FFB74D"
+              }
+             }
+            ]
+           }
+          ]
+         }
+        }
+       }
+      }
+     },
+     {
+      "type": "box",
+      "margin": [
+       8,
+       0,
+       0,
+       0
+      ],
+      "visible": "=s.note != null",
+      "child": {
+       "type": "text",
+       "text": "=s.note ?? ''",
+       "size": 16,
+       "max_lines": 1,
+       "color": "skin.muted"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "type": "box",
+   "margin": [
+    18,
+    0,
+    0,
+    0
+   ],
+   "visible": "=lib.more == true",
+   "child": {
+    "type": "box",
+    "height": 48,
+    "width": 200,
+    "radius": 24,
+    "align": "center",
+    "fill": "rgba(150,185,255,0.10)",
+    "border": "rgba(190,215,255,0.22)",
+    "border_width": 1,
+    "tap": {
+     "action": "navigate",
+     "navigation_path": "='ks://plugin/music-browser/' + 'more'"
+    },
+    "child": {
+     "type": "text",
+     "text": "Show more",
+     "size": 17,
+     "max_lines": 1,
+     "weight": "bold"
+    }
+   }
+  },
+  {
+   "type": "box",
+   "margin": [
+    24,
+    0,
+    0,
+    0
+   ],
+   "visible": "=lib.note != null",
+   "child": {
+    "type": "text",
+    "text": "=lib.note ?? ''",
+    "size": 18,
+    "max_lines": 1,
+    "color": "skin.muted"
+   }
+  }
+ ]
+}

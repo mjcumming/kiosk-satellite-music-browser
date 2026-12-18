@@ -12,3 +12,5 @@ build/
 .esphome/
 secrets.yaml
 .env
+.claude/
+.vscode/

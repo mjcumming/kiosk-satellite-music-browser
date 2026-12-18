@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "apiVersion": 1,
+  "id": "music-browser",
+  "name": "Music browser cards",
+  "version": "0.8.0",
+  "description": "Two cards for native dashboards, in the dashboard's own skin: a Music page with a cover player, the rooms and your favorites, and a browser for playlists, radio, artists, albums and search. Both use Music Assistant, find the speakers by themselves and play with one tap.",
+  "author": "Michael Cumming",
+  "license": "MIT",
+  "minAndroidSdk": 24,
+  "minAppVersion": "2026.12.18",
+  "entryClass": "io.github.mjcumming.musicbrowser.MusicBrowser",
+  "icon": "icon.png",
+  "capabilities": ["dashboard.card", "host.read", "host.control", "ma", "ha"],
+  "settings": [
+    {"key": "rooms", "type": "list", "title": "Rooms", "group": "Rooms", "description": "Leave empty to show every speaker Music Assistant has turned on. Add rooms to pick some, put them in order or give them a shorter name.", "addTitle": "Add room", "maxItems": 32, "default": [], "row": {"title": "speaker", "subtitle": "name"}, "fields": [{"key": "speaker", "type": "string", "title": "Speaker", "choices": "plugin", "required": true, "emptyText": "No speakers yet. Refresh to ask Music Assistant."}, {"key": "name", "type": "string", "title": "Name, if not Music Assistant's"}]},
+    {"key": "everywhere", "type": "boolean", "title": "Everywhere button", "group": "Rooms", "description": "Plays in all rooms at once. Shown when Music Assistant says at least two can play together.", "default": true},
+    {"key": "off", "type": "action", "title": "Music off runs", "group": "Home Assistant (optional)", "description": "Leave empty to stop the rooms on the page. Pick an action, such as a script, to stop other speakers too.", "default": {}},
+    {"key": "dropdown", "type": "entity", "title": "Dropdown that shares the picked room", "group": "Home Assistant (optional)", "description": "Only needed when other screens or automations must know the picked room. Its options are Music Assistant speakers or room names.", "domains": ["input_select"], "default": ""}
+  ],
+  "commands": [
+    {"id": "refresh", "title": "Refresh the music lists"},
+    {"id": "more", "title": "Show more (used by the card)"},
+    {"id": "tab", "title": "Change tab (used by the card)"},
+    {"id": "jump", "title": "Jump to a letter (used by the card)"},
+    {"id": "search", "title": "Search (used by the card)"},
+    {"id": "play", "title": "Play (used by the card)"},
+    {"id": "room", "title": "Pick a room (used by the card)"},
+    {"id": "everywhere", "title": "Pick every room"},
+    {"id": "volume", "title": "Turn the volume up, or down (used by the card)"},
+    {"id": "mute", "title": "Mute or unmute"},
+    {"id": "previous", "title": "Previous song"},
+    {"id": "playPause", "title": "Play or pause"},
+    {"id": "next", "title": "Next song"},
+    {"id": "off", "title": "Music off"}
+  ],
+  "dashboard": {
+    "cards": [
+      {
+        "key": "music",
+        "name": "Music page",
+        "description": "A cover player, the rooms and the favorites from Music Assistant, filling a page.",
+        "icon": "mdi:music-circle",
+        "group": "controls",
+        "template": "cards/music.json",
+        "size": {"columns": 12, "rows": "auto"},
+        "settings": [
+          {"key": "show", "type": "select", "name": "Covers beside the player", "default": "favorites", "options": [{"value": "favorites", "label": "Favorites"}, {"value": "recent", "label": "Recently played"}, {"value": "playlists", "label": "Playlists"}]},
+          {"key": "browse", "type": "text", "name": "Page the Browse tile opens", "placeholder": "browse"},
+          {"key": "height", "type": "number", "name": "Height, if not the screen's", "min": 280, "max": 1600, "step": 5}
+        ]
+      },
+      {
+        "key": "browser",
+        "name": "Music browser",
+        "description": "Favorites, playlists, radio, artists, albums and search from Music Assistant. Tap to play on the picked speaker.",
+        "icon": "mdi:music-box-multiple",
+        "group": "controls",
+        "template": "cards/browser.json",
+        "size": {"columns": 12, "rows": "auto"},
+        "settings": [
+          {"key": "columns", "type": "number", "name": "Tiles across, if not automatic", "min": 2, "max": 8, "step": 1},
+          {"key": "recent", "type": "switch", "name": "Show a Recent row", "default": true},
+          {"key": "genres", "type": "entities", "name": "Genre buttons (text helpers)", "domains": ["input_text"]},
+          {"key": "home", "type": "text", "name": "Page to open after a play", "placeholder": "ks://dashboard/home/music"}
+        ]
+      }
+    ]
+  }
+}

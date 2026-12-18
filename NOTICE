@@ -1,0 +1,12 @@
+Music browser cards for Kiosk Satellite
+Copyright (c) 2026 Michael Cumming. Licensed under the MIT License, see LICENSE.
+
+This repository includes files from the Kiosk Satellite plugin template,
+https://github.com/jxlarrea/kiosk-satellite-plugins, licensed under the
+Apache License 2.0, see sdk/LICENSE:
+
+- sdk/src/: the plugin SDK interfaces, used only to compile and test. They are
+  not part of the plugin package.
+- tools/build.py, tools/android_sdk.py, tools/plugin_manifest.py and
+  tools/plugin_assets.py: the build tool.
+- .github/workflows/build.yml: the release workflow.
