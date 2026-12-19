@@ -25,6 +25,7 @@
   "playing": "=rm.playing == true",
   "title": "=rm.title",
   "art": "=rm.art",
+  "offer": "=rm.title == null ? rm.offer : null",
   "shows": "=config.show ?? 'favorites'",
   "cells": "=slice((shows == 'recent' ? data.fav.recent : shows == 'playlists' ? data.fav.lists : data.fav.items) ?? [], 0, cols * deep - 1)"
  },
@@ -201,7 +202,7 @@
             "align": "left",
             "child": {
              "type": "text",
-             "text": "=title ?? 'Nothing playing'",
+             "text": "=title ?? (offer != null ? offer.room + ' is playing' : 'Nothing playing')",
              "size": 25,
              "max_lines": 1,
              "weight": "bold",
@@ -215,7 +216,7 @@
             "align": "left",
             "child": {
              "type": "text",
-             "text": "=title == null ? rm.note ?? '' : rm.artist ?? ''",
+             "text": "=title != null ? rm.artist ?? '' : offer != null ? offer.note ?? offer.song : rm.note ?? ''",
              "size": 17,
              "max_lines": 1,
              "color": "=art != null ? '#F0ECE6' : skin.muted"
@@ -243,6 +244,7 @@
             "height": 72,
             "align": "center",
             "opacity": "=title == null ? 0.4 : 1",
+            "visible": "=offer == null",
             "child": {
              "type": "row",
              "gap": 26,
@@ -299,6 +301,65 @@
                 "icon": "mdi:skip-next",
                 "size": 38,
                 "color": "=art != null ? '#FFFFFF' : skin.text"
+               }
+              }
+             ]
+            }
+           },
+           {
+            "type": "box",
+            "width": "=pw - 32",
+            "height": 72,
+            "align": "center",
+            "visible": "=offer != null",
+            "child": {
+             "type": "row",
+             "gap": 12,
+             "children": [
+              {
+               "type": "box",
+               "height": 56,
+               "radius": 28,
+               "padding": 0,
+               "align": "center",
+               "fill": "=true ? skin.text : 'rgba(150,185,255,0.10)'",
+               "border": "rgba(190,215,255,0.22)",
+               "border_width": 1,
+               "tap": {
+                "action": "navigate",
+                "navigation_path": "='ks://plugin/music-browser/' + 'join/' + encode(offer.key)"
+               },
+               "width": "=floor((pw - 44) / 2)",
+               "child": {
+                "type": "text",
+                "text": "Join",
+                "size": 18,
+                "max_lines": 1,
+                "weight": "bold",
+                "color": "=true ? skin.background : skin.text"
+               }
+              },
+              {
+               "type": "box",
+               "height": 56,
+               "radius": 28,
+               "padding": 0,
+               "align": "center",
+               "fill": "=false ? skin.text : 'rgba(150,185,255,0.10)'",
+               "border": "rgba(190,215,255,0.22)",
+               "border_width": 1,
+               "tap": {
+                "action": "navigate",
+                "navigation_path": "='ks://plugin/music-browser/' + 'move/' + encode(offer.key)"
+               },
+               "width": "=floor((pw - 44) / 2)",
+               "child": {
+                "type": "text",
+                "text": "Move here",
+                "size": 18,
+                "max_lines": 1,
+                "weight": "bold",
+                "color": "=false ? skin.background : skin.text"
                }
               }
              ]
@@ -843,7 +904,7 @@
           "align": "left",
           "child": {
            "type": "text",
-           "text": "=title ?? 'Nothing playing'",
+           "text": "=title ?? (offer != null ? offer.room + ' is playing' : 'Nothing playing')",
            "size": 25,
            "max_lines": 1,
            "weight": "bold",
@@ -857,7 +918,7 @@
           "align": "left",
           "child": {
            "type": "text",
-           "text": "=title == null ? rm.note ?? '' : rm.artist ?? ''",
+           "text": "=title != null ? rm.artist ?? '' : offer != null ? offer.note ?? offer.song : rm.note ?? ''",
            "size": 17,
            "max_lines": 1,
            "color": "=art != null ? '#F0ECE6' : skin.muted"
@@ -885,6 +946,7 @@
           "height": 72,
           "align": "center",
           "opacity": "=title == null ? 0.4 : 1",
+          "visible": "=offer == null",
           "child": {
            "type": "row",
            "gap": 26,
@@ -941,6 +1003,65 @@
               "icon": "mdi:skip-next",
               "size": 38,
               "color": "=art != null ? '#FFFFFF' : skin.text"
+             }
+            }
+           ]
+          }
+         },
+         {
+          "type": "box",
+          "width": "=pw - 32",
+          "height": 72,
+          "align": "center",
+          "visible": "=offer != null",
+          "child": {
+           "type": "row",
+           "gap": 12,
+           "children": [
+            {
+             "type": "box",
+             "height": 56,
+             "radius": 28,
+             "padding": 0,
+             "align": "center",
+             "fill": "=true ? skin.text : 'rgba(150,185,255,0.10)'",
+             "border": "rgba(190,215,255,0.22)",
+             "border_width": 1,
+             "tap": {
+              "action": "navigate",
+              "navigation_path": "='ks://plugin/music-browser/' + 'join/' + encode(offer.key)"
+             },
+             "width": "=floor((pw - 44) / 2)",
+             "child": {
+              "type": "text",
+              "text": "Join",
+              "size": 18,
+              "max_lines": 1,
+              "weight": "bold",
+              "color": "=true ? skin.background : skin.text"
+             }
+            },
+            {
+             "type": "box",
+             "height": 56,
+             "radius": 28,
+             "padding": 0,
+             "align": "center",
+             "fill": "=false ? skin.text : 'rgba(150,185,255,0.10)'",
+             "border": "rgba(190,215,255,0.22)",
+             "border_width": 1,
+             "tap": {
+              "action": "navigate",
+              "navigation_path": "='ks://plugin/music-browser/' + 'move/' + encode(offer.key)"
+             },
+             "width": "=floor((pw - 44) / 2)",
+             "child": {
+              "type": "text",
+              "text": "Move here",
+              "size": 18,
+              "max_lines": 1,
+              "weight": "bold",
+              "color": "=false ? skin.background : skin.text"
              }
             }
            ]

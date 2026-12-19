@@ -25,6 +25,7 @@ Before a release that changes what a card shows or what a tap does, install the 
 - [ ] A playlist, an album, an artist, a genre, a station and a song found by search each play in the picked room.
 - [ ] Everywhere joins the rooms, and its volume buttons and mute work on all of them.
 - [ ] A play leaves the other rooms playing and every volume where it was.
+- [ ] With music in one room and none in the picked room, the player offers it. Join plays it in step without starting it again, and Move here brings it over and stops the other room.
 - [ ] A play that Music Assistant refuses shows the reason on the tile.
 - [ ] The built-in skins, light and dark.
 - [ ] A tall screen and a small one.

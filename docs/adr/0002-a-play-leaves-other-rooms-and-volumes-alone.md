@@ -16,7 +16,7 @@ A play acts on the picked room only. It never stops music in another room and ne
 - A tap is safe to make anywhere in the house.
 - A provider that plays in one place at a time, as Spotify does, is refused in a second room. The tile shows Music Assistant's reason, and the person decides what to stop.
 - A speaker at volume 0 stays silent after a play. Nothing warns about it beyond the number on the player.
-- Everywhere is the one case where other rooms change, because joining them is what was asked for.
+- Everywhere is one case where other rooms change, because joining them is what was asked for. Move here is the other ([ADR 0005](0005-join-and-move-here-bring-music-from-another-room.md)).
 
 ## Alternatives considered
 

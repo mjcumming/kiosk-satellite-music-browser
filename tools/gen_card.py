@@ -195,8 +195,8 @@ player = {"type": "stack", "width": "=pw", "height": "=ph", "children": [
             key("=muted ? 'mdi:volume-off' : 'mdi:volume-high'", link("'mute'"), visible="=level != null"),
             key("mdi:minus", link("'volume/down'"), visible="=level != null"), key("mdi:plus", link("'volume/up'"), visible="=level != null")]},
         {"type": "spacer", "size": "=ph - 32 - 52 - 146"},
-        box(text("=title ?? 'Nothing playing'", 25, weight="bold", color=ON_COVER), width="=pw - 32", height=34, align="left"),
-        box(text("=title == null ? rm.note ?? '' : rm.artist ?? ''", 17, color="=art != null ? '#F0ECE6' : skin.muted"), width="=pw - 32", height=24, align="left"),
+        box(text("=title ?? (offer != null ? offer.room + ' is playing' : 'Nothing playing')", 25, weight="bold", color=ON_COVER), width="=pw - 32", height=34, align="left"),
+        box(text("=title != null ? rm.artist ?? '' : offer != null ? offer.note ?? offer.song : rm.note ?? ''", 17, color="=art != null ? '#F0ECE6' : skin.muted"), width="=pw - 32", height=24, align="left"),
         box({"type": "progress", "value": "=clamp((rm.began == null ? rm.elapsed ?? 0 : now.second * 0 + now.ms / 1000 - rm.began) / max(rm.duration ?? 1, 1), 0, 1)", "width": "=pw - 32", "height": 5, "radius": 3, "color": ON_COVER, "track": "=art != null ? 'rgba(255,255,255,0.32)' : skin.border",
              "visible": "=title != null && rm.duration != null"}, height=16, width="=pw - 32", align="center"),
         box({"type": "row", "gap": 26, "children": [
@@ -204,7 +204,12 @@ player = {"type": "stack", "width": "=pw", "height": "=ph", "children": [
             box({"type": "icon", "icon": "=playing ? 'mdi:pause' : 'mdi:play'", "size": 42, "color": "=art != null ? '#141312' : skin.background"},
                 width=70, height=70, radius=35, align="center", fill="=art != null ? '#F4F0E8' : skin.text", tap=link("'playPause'")),
             key("mdi:skip-next", link("'next'"), 60, 38, color=ON_COVER, fill=CLEAR)]},
-            width="=pw - 32", height=72, align="center", opacity="=title == null ? 0.4 : 1")]},
+            width="=pw - 32", height=72, align="center", opacity="=title == null ? 0.4 : 1", visible="=offer == null"),
+        # Music in another room, while this one plays nothing: play it here too, or bring it here.
+        box({"type": "row", "gap": 12, "children": [
+            pill("Join", "true", link("'join/' + encode(offer.key)"), width="=floor((pw - 44) / 2)", height=56, size=18),
+            pill("Move here", "false", link("'move/' + encode(offer.key)"), width="=floor((pw - 44) / 2)", height=56, size=18)]},
+            width="=pw - 32", height=72, align="center", visible="=offer != null")]},
         width="=pw", height="=ph", padding=16)],
     "tap": {"action": "player", "command": "now_playing"}}
 
@@ -278,6 +283,7 @@ music = {
         "deep": "=tall ? clamp(floor((page - ph - (slim ? 208 : 154)) / (w + 38)), 1, 5) : lines",
         "muted": "=rm.muted == true", "level": "=rm.level",
         "playing": "=rm.playing == true", "title": "=rm.title", "art": "=rm.art",
+        "offer": "=rm.title == null ? rm.offer : null",
         "shows": "=config.show ?? 'favorites'",
         "cells": "=slice((shows == 'recent' ? data.fav.recent : shows == 'playlists' ? data.fav.lists : data.fav.items) ?? [], 0, cols * deep - 1)",
     },

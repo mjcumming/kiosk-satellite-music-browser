@@ -7,6 +7,7 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 ### Added
 
 - An icon for Community Plugins and Browse plugins.
+- Join and Move here on the Music page. While the picked room plays nothing and another room plays music, the player offers to join that music in step or to move it to the picked room.
 
 ### Fixed
 

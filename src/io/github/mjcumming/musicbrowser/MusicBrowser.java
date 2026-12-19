@@ -75,7 +75,9 @@ public final class MusicBrowser implements KioskPlugin {
     private final Map<String, Map<String, Object>> waiting = new LinkedHashMap<>();
     private final java.util.ArrayDeque<Long> shownAt = new java.util.ArrayDeque<>();
     private ScheduledFuture<?> flushing;
-    private ScheduledFuture<?> roomLater;
+    private ScheduledFuture<?> roomLater, noteLater;
+    /** What the offer of another room's music says while Join or Move here works, or why it failed. */
+    private String offerNote;
     private String choices = "";
     // Settings. All of them can stay empty.
     private Map<String, Object> settings = Collections.emptyMap();
@@ -165,6 +167,7 @@ public final class MusicBrowser implements KioskPlugin {
                     else if (!first.isEmpty()) room(first);
                     break;
                 case "everywhere": everywhere(); break;
+                case "join": case "move": if (!first.isEmpty()) bring(first, command.equals("move")); break;
                 case "volume": volume(!first.equals("down")); break;
                 case "mute": mute(); break;
                 case "previous": case "next": case "playPause": transport(command); break;
@@ -679,6 +682,8 @@ public final class MusicBrowser implements KioskPlugin {
         room.put("muted", muted());
         progress(room, lead, media, on && playback.equals("playing"));
         room.put("rooms", buttons(id, every, !all.isEmpty()));
+        if (on) offerNote = null;   // It worked.
+        room.put("offer", every || on ? null : offer(id));
         if (room.equals(shownRoom)) return;
         roomAt = System.currentTimeMillis();
         show("room", room);
@@ -696,6 +701,55 @@ public final class MusicBrowser implements KioskPlugin {
         if (Math.abs(at - elapsed - began) > 2) began = at - elapsed;
         room.put("began", began);
         room.put("elapsed", null);
+    }
+
+    /** Music in another room that the picked one could join or take over, while it plays nothing itself. */
+    private Map<String, Object> offer(String id) {
+        if (!available(id)) return null;
+        for (String other : rooms()) {
+            Map<?, ?> lead = leader(other);
+            String from = text(lead.get("player_id"));
+            if (other.equals(id) || from.isEmpty() || lead == leader(id) || !"playing".equals(lead.get("playback_state")) || !joins(id, from)) continue;
+            Map<?, ?> media = lead.get("current_media") instanceof Map ? (Map<?, ?>) lead.get("current_media") : Collections.emptyMap();
+            if (text(media.get("title")).isEmpty()) continue;
+            String artist = text(media.get("artist"));
+            Map<String, Object> offer = new HashMap<>();
+            offer.put("key", from);
+            offer.put("room", name(rooms().contains(from) ? from : other));
+            offer.put("song", clip(text(media.get("title")) + (artist.isEmpty() ? "" : " · " + artist)));
+            offer.put("note", offerNote);
+            return offer;
+        }
+        return null;
+    }
+
+    /** Join plays the other room's music here too, in step. Move here takes it over, and the other room stops. */
+    private void bring(String from, boolean move) {
+        String id = current();
+        if (everywhere || id.isEmpty() || id.equals(from) || !available(id) || !players.containsKey(from)) return;
+        note(move ? "Moving…" : "Joining…", 15);
+        PluginHost.CommandCallback done = (ok, data, reason) -> later(() -> { if (!ok) note(plain(reason).isEmpty() ? SILENT : plain(reason), 10); });
+        if (!move) {
+            Map<String, Object> args = new HashMap<>();
+            args.put("target_player", from);
+            args.put("player_ids_to_add", Collections.singletonList(id));
+            ask("players/cmd/set_members", args, done);
+            return;
+        }
+        Map<String, Object> args = new HashMap<>();
+        args.put("source_queue_id", from);
+        args.put("target_queue_id", id);
+        args.put("auto_play", true);
+        Runnable transfer = () -> ask("player_queues/transfer", args, done);
+        if (text(players.get(id).get("synced_to")).isEmpty()) transfer.run();
+        else ask("players/cmd/ungroup", Collections.singletonMap("player_id", id), (ok, data, reason) -> later(() -> { if (ok) transfer.run(); else done.onResult(false, null, reason); }));
+    }
+
+    private void note(String note, int seconds) {
+        if (noteLater != null) noteLater.cancel(false);
+        offerNote = note;
+        publishRoom();
+        noteLater = worker.schedule(guarded(() -> { offerNote = null; publishRoom(); }), seconds, TimeUnit.SECONDS);
     }
 
     /** Four fit. With more, the last one shows the next ones. */

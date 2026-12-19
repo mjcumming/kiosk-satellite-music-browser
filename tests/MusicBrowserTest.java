@@ -12,7 +12,7 @@ public final class MusicBrowserTest {
         final Map<String, Map<String, Object>> cards = new ConcurrentHashMap<>();
         final List<String> states = new CopyOnWriteArrayList<>(), ha = new CopyOnWriteArrayList<>(), logs = new CopyOnWriteArrayList<>();
         volatile boolean online = true, silent;
-        volatile String refusal, syncedTo;
+        volatile String refusal, syncedTo, joinRefusal;
         volatile List<String> members = Collections.emptyList();
         final List<String> ma = new CopyOnWriteArrayList<>();
         /** Three speakers that can play together, a television that can't, and some that must not show. */
@@ -59,7 +59,8 @@ public final class MusicBrowserTest {
             asked.add(now);
             if (!online) { cb.onResult(false, null, "unreachable: no answer"); return; }
             if (c.equals("players/all")) { cb.onResult(true, new ArrayList<>(speakers.values()), null); return; }
-            if (c.startsWith("players/cmd") || c.endsWith("play_media")) ma.add(c + " " + new TreeMap<>(a));
+            if (c.startsWith("players/cmd") || c.endsWith("play_media") || c.endsWith("transfer")) ma.add(c + " " + new TreeMap<>(a));
+            if (c.endsWith("transfer") || c.equals("players/cmd/set_members") && joinRefusal != null) { cb.onResult(joinRefusal == null, null, joinRefusal); return; }
             if (c.equals("player_queues/play_media")) {
                 if (refusal != null) { cb.onResult(false, null, refusal); return; }
                 if (!silent) item = "new" + System.nanoTime();
@@ -215,6 +216,38 @@ public final class MusicBrowserTest {
         update(p, host, "qa");
         update(p, host, "qc");
         check(host.ma.toString().equals("[players/cmd/set_members {player_ids_to_add=[qc], target_player=qa}]"), "a room that was left out joins when it can", host.ma);
+        p.stop();
+
+        host = new Fake();
+        p = started(host);
+        check(room(host).get("offer") == null, "no other room is offered while none plays", room(host));
+        Map<String, Object> song = new HashMap<>();
+        song.put("title", "Crab"); song.put("artist", "Pool Girl");
+        host.speakers.get("qb").put("playback_state", "playing");
+        host.speakers.get("qb").put("current_media", song);
+        update(p, host, "qb");
+        Map<?, ?> offer = (Map<?, ?>) room(host).get("offer");
+        check(offer != null && "qb".equals(offer.get("key")) && "Room b".equals(offer.get("room")) && "Crab · Pool Girl".equals(offer.get("song")), "an idle room is offered the music of a room that plays", room(host));
+        run(p, "join", "qb");
+        Thread.sleep(300);
+        check(host.ma.toString().equals("[players/cmd/set_members {player_ids_to_add=[qa], target_player=qb}]"), "Join adds the picked room to the other room's group", host.ma);
+        check("Joining…".equals(((Map<?, ?>) room(host).get("offer")).get("note")), "the player says Joining while Music Assistant works", room(host));
+        host.ma.clear();
+        run(p, "move", "qb");
+        Thread.sleep(300);
+        check(host.ma.toString().equals("[player_queues/transfer {auto_play=true, source_queue_id=qb, target_queue_id=qa}]"), "Move here hands the other room's queue to the picked room", host.ma);
+        host.ma.clear();
+        host.joinRefusal = "Can't group those.";
+        run(p, "join", "qb");
+        Thread.sleep(300);
+        check("Can't group those.".equals(((Map<?, ?>) room(host).get("offer")).get("note")), "a refused Join shows the reason", room(host));
+        host.speakers.get("qa").put("synced_to", "qb");
+        host.speakers.get("qa").put("playback_state", "playing");
+        update(p, host, "qa");
+        check(room(host).get("offer") == null && "Crab".equals(room(host).get("title")), "once joined, the player shows the music and no offer", room(host));
+        run(p, "everywhere");
+        Thread.sleep(400);
+        check(room(host).get("offer") == null, "Everywhere offers no other room", room(host));
         p.stop();
 
         host = new Fake();

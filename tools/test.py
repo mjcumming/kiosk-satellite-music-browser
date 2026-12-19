@@ -19,6 +19,14 @@ stale = [card.name for card in cards if card.read_bytes() != before[card]]
 if stale:
     raise SystemExit(f'Out of date: {", ".join(stale)}. tools/gen_card.py has written them again; commit the result.')
 
+# A command the manifest doesn't list is refused by Kiosk Satellite before the plugin sees it.
+import json, re
+listed = {c['id'] for c in json.loads((root / 'kiosk-satellite-plugin.json').read_text())['commands']}
+source = (root / 'src/io/github/mjcumming/musicbrowser/MusicBrowser.java').read_text()
+used = set(re.findall(r'case "(\w+)":', source.split('public void execute', 1)[1].split('private void open', 1)[0]))
+if used - listed:
+    raise SystemExit(f'Not in the manifest\'s commands: {", ".join(sorted(used - listed))}')
+
 java_home = os.environ.get('JAVA_HOME')
 def tool(name):
     return str(Path(java_home) / 'bin' / name) if java_home else name
