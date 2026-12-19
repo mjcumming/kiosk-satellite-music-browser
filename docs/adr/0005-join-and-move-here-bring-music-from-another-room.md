@@ -18,6 +18,7 @@ When the picked room plays nothing and another room plays music, the player offe
 - Music moves between rooms with one tap, without being chosen again.
 - Move here is a second case, after Everywhere, where a tap changes another room: it stops it. The button says so, and it acts only on the room named above it.
 - Join changes no room's music and no volume, so ADR 0002 holds for it.
+- A joined room needs a way back out. Leave, added on 2026-12-19, ungroups the picked room only, so the room it followed plays on and ADR 0002 holds for it too.
 - Only one other room is offered: the first in the rooms' order that plays.
 
 ## Alternatives considered

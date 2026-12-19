@@ -168,6 +168,7 @@ public final class MusicBrowser implements KioskPlugin {
                     break;
                 case "everywhere": everywhere(); break;
                 case "join": case "move": if (!first.isEmpty()) bring(first, command.equals("move")); break;
+                case "leave": part(); break;
                 case "volume": volume(!first.equals("down")); break;
                 case "mute": mute(); break;
                 case "previous": case "next": case "playPause": transport(command); break;
@@ -684,6 +685,8 @@ public final class MusicBrowser implements KioskPlugin {
         room.put("rooms", buttons(id, every, !all.isEmpty()));
         if (on) offerNote = null;   // It worked.
         room.put("offer", every || on ? null : offer(id));
+        String follows = text(player.get("synced_to"));
+        room.put("follows", every || !available(id) || !players.containsKey(follows) ? null : brief(name(follows)));
         if (room.equals(shownRoom)) return;
         roomAt = System.currentTimeMillis();
         show("room", room);
@@ -743,6 +746,15 @@ public final class MusicBrowser implements KioskPlugin {
         Runnable transfer = () -> ask("player_queues/transfer", args, done);
         if (text(players.get(id).get("synced_to")).isEmpty()) transfer.run();
         else ask("players/cmd/ungroup", Collections.singletonMap("player_id", id), (ok, data, reason) -> later(() -> { if (ok) transfer.run(); else done.onResult(false, null, reason); }));
+    }
+
+    /** Leave: the picked room stops playing the group's music. The room it followed plays on. */
+    private void part() {
+        String id = current();
+        if (everywhere || id.isEmpty() || !players.containsKey(id) || text(players.get(id).get("synced_to")).isEmpty()) return;
+        ask("players/cmd/ungroup", Collections.singletonMap("player_id", id), (ok, data, reason) -> later(() -> {
+            if (!ok) { host.log("Leave: " + reason); note(plain(reason).isEmpty() ? SILENT : plain(reason), 10); }
+        }));
     }
 
     private void note(String note, int seconds) {

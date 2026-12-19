@@ -10,7 +10,7 @@ A Kiosk Satellite plugin, ID `music-browser`, that brings two cards for native d
 
 - **The cards** are Kiosk Satellite card templates, `assets/cards/music.json` and `browser.json`. `tools/gen_card.py` writes both, because tiles and rows repeat. The dashboard draws them in its skin. They hold no logic beyond layout and what to show for the data they are given.
 - **The plugin** is one Java class, `MusicBrowser`. It reads the library and the speakers from Music Assistant and publishes what the cards draw, under five names: `lib` (the browser's lists), `fav` (favorites, recent and playlists for the Music page), `room` (the rooms and the player), `ui` (the tile that is starting, playing or failed) and `size` (each card's width). All its work runs on one thread.
-- **Taps** come back as plugin commands through `ks://plugin/music-browser/<command>` links in the templates: `play`, `room`, `everywhere`, `join`, `move`, `volume`, `mute`, `previous`, `playPause`, `next`, `off`, `tab`, `jump`, `more`, `search` and `refresh`.
+- **Taps** come back as plugin commands through `ks://plugin/music-browser/<command>` links in the templates: `play`, `room`, `everywhere`, `join`, `move`, `leave`, `volume`, `mute`, `previous`, `playPause`, `next`, `off`, `tab`, `jump`, `more`, `search` and `refresh`.
 - **Music Assistant** is reached through the kiosk's own connection, with the `ma` capability. The plugin never sees the address or the token.
 - **Home Assistant** is used for three optional things, with the `ha` capability: reading the text helpers behind genre buttons, following and setting a dropdown that shares the picked room, and running the Music off action.
 - **On the kiosk** the plugin keeps one file in its data directory, holding the room picked last.
@@ -43,6 +43,7 @@ Kiosk Satellite sets limits the plugin keeps to: everything published shares 64 
 - Join adds the picked room to the other room's group, led by the speaker that leads it there. The music carries on without starting again, and the picked room plays it in step. No volume changes. A provider that plays in one place at a time still plays, because the group shares one stream.
 - Move here hands the other room's queue to the picked room with Music Assistant's queue transfer: the songs, the place in the song and the play settings. The other room stops and its queue is emptied. A picked room that follows a group leaves it first. This and Everywhere are the only times a tap changes another room ([ADR 0005](adr/0005-join-and-move-here-bring-music-from-another-room.md)).
 - While Music Assistant works, the player says Joining or Moving, for up to 15 seconds. A refusal shows Music Assistant's reason there for 10 seconds.
+- A picked room that follows another speaker's group gets a button beside Music off that names that speaker, such as Leave Master Bedroom. It asks Music Assistant to ungroup the picked room only: it stops, and the room it followed plays on. With Everywhere picked, or in a room that leads a group, the button doesn't show. A refusal is logged and shows in the player for 10 seconds when the offer to join is back up.
 
 ### Volume
 

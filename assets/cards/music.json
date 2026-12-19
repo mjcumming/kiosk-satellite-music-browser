@@ -511,47 +511,147 @@
          }
         },
         {
-         "type": "box",
-         "width": "=pw",
-         "height": 46,
-         "radius": 14,
-         "align": "center",
-         "fill": "=false ? skin.text : 'rgba(150,185,255,0.10)'",
-         "border": "rgba(190,215,255,0.22)",
-         "border_width": 1,
-         "tap": {
-          "action": "navigate",
-          "navigation_path": "='ks://plugin/music-browser/' + 'off'"
-         },
-         "child": {
-          "type": "row",
-          "children": [
-           {
-            "type": "box",
-            "margin": [
-             0,
-             4,
-             0,
-             0
-            ],
-            "visible": "=true",
-            "child": {
-             "type": "icon",
-             "icon": "mdi:power",
-             "size": 18,
-             "color": "skin.text"
-            }
+         "type": "column",
+         "align": "start",
+         "children": [
+          {
+           "type": "box",
+           "width": "=pw",
+           "height": 46,
+           "radius": 14,
+           "align": "center",
+           "fill": "=false ? skin.text : 'rgba(150,185,255,0.10)'",
+           "border": "rgba(190,215,255,0.22)",
+           "border_width": 1,
+           "tap": {
+            "action": "navigate",
+            "navigation_path": "='ks://plugin/music-browser/' + 'off'"
            },
-           {
-            "type": "text",
-            "text": "Music off",
-            "size": 15,
-            "max_lines": 1,
-            "weight": "bold",
-            "color": "=false ? skin.background : skin.text"
+           "visible": "=rm.follows == null",
+           "child": {
+            "type": "row",
+            "children": [
+             {
+              "type": "box",
+              "margin": [
+               0,
+               4,
+               0,
+               0
+              ],
+              "visible": "=true",
+              "child": {
+               "type": "icon",
+               "icon": "mdi:power",
+               "size": 18,
+               "color": "skin.text"
+              }
+             },
+             {
+              "type": "text",
+              "text": "Music off",
+              "size": 15,
+              "max_lines": 1,
+              "weight": "bold",
+              "color": "=false ? skin.background : skin.text"
+             }
+            ]
            }
-          ]
-         }
+          },
+          {
+           "type": "row",
+           "gap": 8,
+           "visible": "=rm.follows != null",
+           "children": [
+            {
+             "type": "box",
+             "width": "=floor((pw - 8) / 2)",
+             "height": 46,
+             "radius": 14,
+             "align": "center",
+             "fill": "=false ? skin.text : 'rgba(150,185,255,0.10)'",
+             "border": "rgba(190,215,255,0.22)",
+             "border_width": 1,
+             "tap": {
+              "action": "navigate",
+              "navigation_path": "='ks://plugin/music-browser/' + 'leave'"
+             },
+             "child": {
+              "type": "row",
+              "children": [
+               {
+                "type": "box",
+                "margin": [
+                 0,
+                 4,
+                 0,
+                 0
+                ],
+                "visible": "=true",
+                "child": {
+                 "type": "icon",
+                 "icon": "mdi:link-variant-off",
+                 "size": 18,
+                 "color": "skin.text"
+                }
+               },
+               {
+                "type": "text",
+                "text": "='Leave ' + (rm.follows ?? '')",
+                "size": "=len('Leave ' + (rm.follows ?? '')) > 14 ? 12 : 15",
+                "max_lines": 1,
+                "weight": "bold",
+                "color": "=false ? skin.background : skin.text"
+               }
+              ]
+             }
+            },
+            {
+             "type": "box",
+             "width": "=floor((pw - 8) / 2)",
+             "height": 46,
+             "radius": 14,
+             "align": "center",
+             "fill": "=false ? skin.text : 'rgba(150,185,255,0.10)'",
+             "border": "rgba(190,215,255,0.22)",
+             "border_width": 1,
+             "tap": {
+              "action": "navigate",
+              "navigation_path": "='ks://plugin/music-browser/' + 'off'"
+             },
+             "child": {
+              "type": "row",
+              "children": [
+               {
+                "type": "box",
+                "margin": [
+                 0,
+                 4,
+                 0,
+                 0
+                ],
+                "visible": "=true",
+                "child": {
+                 "type": "icon",
+                 "icon": "mdi:power",
+                 "size": 18,
+                 "color": "skin.text"
+                }
+               },
+               {
+                "type": "text",
+                "text": "Music off",
+                "size": 15,
+                "max_lines": 1,
+                "weight": "bold",
+                "color": "=false ? skin.background : skin.text"
+               }
+              ]
+             }
+            }
+           ]
+          }
+         ]
         }
        ]
       }
@@ -1142,47 +1242,147 @@
        }
       },
       {
-       "type": "box",
-       "width": "=pw",
-       "height": 46,
-       "radius": 14,
-       "align": "center",
-       "fill": "=false ? skin.text : 'rgba(150,185,255,0.10)'",
-       "border": "rgba(190,215,255,0.22)",
-       "border_width": 1,
-       "tap": {
-        "action": "navigate",
-        "navigation_path": "='ks://plugin/music-browser/' + 'off'"
-       },
-       "child": {
-        "type": "row",
-        "children": [
-         {
-          "type": "box",
-          "margin": [
-           0,
-           4,
-           0,
-           0
-          ],
-          "visible": "=true",
-          "child": {
-           "type": "icon",
-           "icon": "mdi:power",
-           "size": 18,
-           "color": "skin.text"
-          }
+       "type": "column",
+       "align": "start",
+       "children": [
+        {
+         "type": "box",
+         "width": "=pw",
+         "height": 46,
+         "radius": 14,
+         "align": "center",
+         "fill": "=false ? skin.text : 'rgba(150,185,255,0.10)'",
+         "border": "rgba(190,215,255,0.22)",
+         "border_width": 1,
+         "tap": {
+          "action": "navigate",
+          "navigation_path": "='ks://plugin/music-browser/' + 'off'"
          },
-         {
-          "type": "text",
-          "text": "Music off",
-          "size": 15,
-          "max_lines": 1,
-          "weight": "bold",
-          "color": "=false ? skin.background : skin.text"
+         "visible": "=rm.follows == null",
+         "child": {
+          "type": "row",
+          "children": [
+           {
+            "type": "box",
+            "margin": [
+             0,
+             4,
+             0,
+             0
+            ],
+            "visible": "=true",
+            "child": {
+             "type": "icon",
+             "icon": "mdi:power",
+             "size": 18,
+             "color": "skin.text"
+            }
+           },
+           {
+            "type": "text",
+            "text": "Music off",
+            "size": 15,
+            "max_lines": 1,
+            "weight": "bold",
+            "color": "=false ? skin.background : skin.text"
+           }
+          ]
          }
-        ]
-       }
+        },
+        {
+         "type": "row",
+         "gap": 8,
+         "visible": "=rm.follows != null",
+         "children": [
+          {
+           "type": "box",
+           "width": "=floor((pw - 8) / 2)",
+           "height": 46,
+           "radius": 14,
+           "align": "center",
+           "fill": "=false ? skin.text : 'rgba(150,185,255,0.10)'",
+           "border": "rgba(190,215,255,0.22)",
+           "border_width": 1,
+           "tap": {
+            "action": "navigate",
+            "navigation_path": "='ks://plugin/music-browser/' + 'leave'"
+           },
+           "child": {
+            "type": "row",
+            "children": [
+             {
+              "type": "box",
+              "margin": [
+               0,
+               4,
+               0,
+               0
+              ],
+              "visible": "=true",
+              "child": {
+               "type": "icon",
+               "icon": "mdi:link-variant-off",
+               "size": 18,
+               "color": "skin.text"
+              }
+             },
+             {
+              "type": "text",
+              "text": "='Leave ' + (rm.follows ?? '')",
+              "size": "=len('Leave ' + (rm.follows ?? '')) > 14 ? 12 : 15",
+              "max_lines": 1,
+              "weight": "bold",
+              "color": "=false ? skin.background : skin.text"
+             }
+            ]
+           }
+          },
+          {
+           "type": "box",
+           "width": "=floor((pw - 8) / 2)",
+           "height": 46,
+           "radius": 14,
+           "align": "center",
+           "fill": "=false ? skin.text : 'rgba(150,185,255,0.10)'",
+           "border": "rgba(190,215,255,0.22)",
+           "border_width": 1,
+           "tap": {
+            "action": "navigate",
+            "navigation_path": "='ks://plugin/music-browser/' + 'off'"
+           },
+           "child": {
+            "type": "row",
+            "children": [
+             {
+              "type": "box",
+              "margin": [
+               0,
+               4,
+               0,
+               0
+              ],
+              "visible": "=true",
+              "child": {
+               "type": "icon",
+               "icon": "mdi:power",
+               "size": 18,
+               "color": "skin.text"
+              }
+             },
+             {
+              "type": "text",
+              "text": "Music off",
+              "size": 15,
+              "max_lines": 1,
+              "weight": "bold",
+              "color": "=false ? skin.background : skin.text"
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
       }
      ]
     },
@@ -1323,47 +1523,147 @@
        }
       },
       {
-       "type": "box",
-       "width": "=pw",
-       "height": 46,
-       "radius": 14,
-       "align": "center",
-       "fill": "=false ? skin.text : 'rgba(150,185,255,0.10)'",
-       "border": "rgba(190,215,255,0.22)",
-       "border_width": 1,
-       "tap": {
-        "action": "navigate",
-        "navigation_path": "='ks://plugin/music-browser/' + 'off'"
-       },
-       "child": {
-        "type": "row",
-        "children": [
-         {
-          "type": "box",
-          "margin": [
-           0,
-           4,
-           0,
-           0
-          ],
-          "visible": "=true",
-          "child": {
-           "type": "icon",
-           "icon": "mdi:power",
-           "size": 18,
-           "color": "skin.text"
-          }
+       "type": "column",
+       "align": "start",
+       "children": [
+        {
+         "type": "box",
+         "width": "=pw",
+         "height": 46,
+         "radius": 14,
+         "align": "center",
+         "fill": "=false ? skin.text : 'rgba(150,185,255,0.10)'",
+         "border": "rgba(190,215,255,0.22)",
+         "border_width": 1,
+         "tap": {
+          "action": "navigate",
+          "navigation_path": "='ks://plugin/music-browser/' + 'off'"
          },
-         {
-          "type": "text",
-          "text": "Music off",
-          "size": 15,
-          "max_lines": 1,
-          "weight": "bold",
-          "color": "=false ? skin.background : skin.text"
+         "visible": "=rm.follows == null",
+         "child": {
+          "type": "row",
+          "children": [
+           {
+            "type": "box",
+            "margin": [
+             0,
+             4,
+             0,
+             0
+            ],
+            "visible": "=true",
+            "child": {
+             "type": "icon",
+             "icon": "mdi:power",
+             "size": 18,
+             "color": "skin.text"
+            }
+           },
+           {
+            "type": "text",
+            "text": "Music off",
+            "size": 15,
+            "max_lines": 1,
+            "weight": "bold",
+            "color": "=false ? skin.background : skin.text"
+           }
+          ]
          }
-        ]
-       }
+        },
+        {
+         "type": "row",
+         "gap": 8,
+         "visible": "=rm.follows != null",
+         "children": [
+          {
+           "type": "box",
+           "width": "=floor((pw - 8) / 2)",
+           "height": 46,
+           "radius": 14,
+           "align": "center",
+           "fill": "=false ? skin.text : 'rgba(150,185,255,0.10)'",
+           "border": "rgba(190,215,255,0.22)",
+           "border_width": 1,
+           "tap": {
+            "action": "navigate",
+            "navigation_path": "='ks://plugin/music-browser/' + 'leave'"
+           },
+           "child": {
+            "type": "row",
+            "children": [
+             {
+              "type": "box",
+              "margin": [
+               0,
+               4,
+               0,
+               0
+              ],
+              "visible": "=true",
+              "child": {
+               "type": "icon",
+               "icon": "mdi:link-variant-off",
+               "size": 18,
+               "color": "skin.text"
+              }
+             },
+             {
+              "type": "text",
+              "text": "='Leave ' + (rm.follows ?? '')",
+              "size": "=len('Leave ' + (rm.follows ?? '')) > 14 ? 12 : 15",
+              "max_lines": 1,
+              "weight": "bold",
+              "color": "=false ? skin.background : skin.text"
+             }
+            ]
+           }
+          },
+          {
+           "type": "box",
+           "width": "=floor((pw - 8) / 2)",
+           "height": 46,
+           "radius": 14,
+           "align": "center",
+           "fill": "=false ? skin.text : 'rgba(150,185,255,0.10)'",
+           "border": "rgba(190,215,255,0.22)",
+           "border_width": 1,
+           "tap": {
+            "action": "navigate",
+            "navigation_path": "='ks://plugin/music-browser/' + 'off'"
+           },
+           "child": {
+            "type": "row",
+            "children": [
+             {
+              "type": "box",
+              "margin": [
+               0,
+               4,
+               0,
+               0
+              ],
+              "visible": "=true",
+              "child": {
+               "type": "icon",
+               "icon": "mdi:power",
+               "size": 18,
+               "color": "skin.text"
+              }
+             },
+             {
+              "type": "text",
+              "text": "Music off",
+              "size": 15,
+              "max_lines": 1,
+              "weight": "bold",
+              "color": "=false ? skin.background : skin.text"
+             }
+            ]
+           }
+          }
+         ]
+        }
+       ]
       }
      ],
      "visible": "=slim"

@@ -65,7 +65,7 @@ If you write the dashboard in YAML, give each card the full width. Without `grid
 - Volume steps are 1% up to 10%, 2% up to 20% and 5% above that. Quick taps add up.
 - Picking a room shows it, and your next choice plays there alone. An icon marks each room where music is playing.
 - **Everywhere** joins all the rooms when you choose something, and its volume buttons and mute work on all of them. It shows when Music Assistant says at least two of the rooms can play together. The page forgets Everywhere when you pick a room, when the plugin restarts, or after half an hour away from the cards.
-- When the picked room plays nothing and another room plays music, the player says so, with two buttons. **Join** plays that music here too, in step, without starting it again. **Move here** brings it here and stops the other room. Volumes stay as they are.
+- When the picked room plays nothing and another room plays music, the player says so, with two buttons. **Join** plays that music here too, in step, without starting it again. **Move here** brings it here and stops the other room. Volumes stay as they are. A room that joined another gets a **Leave** button naming that room, which takes it out again while the other room plays on.
 - With more than four room buttons, the fourth becomes **More…**, which lists the rest.
 - **Music off** stops the rooms on the page, or runs the action you chose in the settings.
 - The covers beside the player are your favorites: what has a heart in Music Assistant, without single songs. The page shows as many as fit, 11 on a 1280 by 800 screen, and a **Browse** tile. It can show what was played recently, or your playlists, in their place.

@@ -214,12 +214,12 @@ player = {"type": "stack", "width": "=pw", "height": "=ph", "children": [
     "tap": {"action": "player", "command": "now_playing"}}
 
 
-def chip(label, on, tap, width="=floor((pw - 8) / 2)", icon=None, shown="true"):
+def chip(label, on, tap, width="=floor((pw - 8) / 2)", icon=None, shown="true", **extra):
     return box({"type": "row", "children": [
         box({"type": "icon", "icon": icon or "mdi:equalizer", "size": 18, "color": f"={on} ? skin.background : skin.fill" if not icon else "skin.text"},
             margin=[0, 4, 0, 0], visible=f"={shown}"),
         text(label, f"=len({label[1:]}) > 14 ? 12 : 15" if label[0] == "=" else 15, weight="bold", color=f"={on} ? skin.background : skin.text")]},
-        width=width, height=46, radius=14, align="center", fill=f"={on} ? skin.text : '{GLASS}'", border=RIM, border_width=1, tap=tap)
+        width=width, height=46, radius=14, align="center", fill=f"={on} ? skin.text : '{GLASS}'", border=RIM, border_width=1, tap=tap, **extra)
 
 
 def room_chips(first):
@@ -228,7 +228,13 @@ def room_chips(first):
                margin=[0, 0, 8, 0], visible=f"=len(places) > {first}")
 
 
-OFF = chip("Music off", "false", link("'off'"), width="=pw", icon="mdi:power")
+# A room that follows another room's group can leave it. The room it followed plays on.
+# Two shapes rather than one with a hidden button, which would still take its gap.
+OFF = {"type": "column", "align": "start", "children": [
+    chip("Music off", "false", link("'off'"), width="=pw", icon="mdi:power", visible="=rm.follows == null"),
+    {"type": "row", "gap": 8, "visible": "=rm.follows != null", "children": [
+        chip("='Leave ' + (rm.follows ?? '')", "false", link("'leave'"), icon="mdi:link-variant-off"),
+        chip("Music off", "false", link("'off'"), icon="mdi:power")]}]}
 rooms = {"type": "column", "align": "start", "children": [room_chips(0), room_chips(2), OFF]}
 
 # Portrait: the rooms in one row, Music off under them. A phone has no room for that and keeps two beside each other.
