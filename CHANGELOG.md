@@ -4,6 +4,10 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-23
+
+The first public release.
+
 ### Added
 
 - An icon for Community Plugins and Browse plugins.

@@ -59,4 +59,12 @@ Version 0.8.1 on 2026-12-17, on the same screen with Music Assistant 2.11.0, eve
 - A single room: the page shows no room buttons and the player takes their place.
 - The four built-in skins, Default, Glass, Notebook and Wood, in dark on the screen with music playing, and in light as drawn by the dashboard editor's preview, which loads no covers. The light check found the white words on an empty player, fixed in 0.8.1.
 
-Still open: more than four rooms on a screen, which needs more speakers than that house has turned on; the light skins on a real screen with covers; screens other than that Echo Show; saved stations; and a very large library.
+Versions 0.9.0 and 0.10.0 on 2026-12-18 and 2026-12-19, with Music Assistant 2.11.0, a radio stream, the rooms in use at volume 0 and the buttons sent as plugin commands:
+
+- Join played the picked room in step with the other room in about 2 seconds. Move here moved the stream and stopped the other room.
+- Leave stopped the joined room within a few seconds while the other room played on. Join worked again afterwards.
+- The offer and the Leave button draw correctly on the Echo Show and on a 1080 by 1920 portrait frame.
+
+Both screens have been in daily use since, with no faults reported as of 2026-12-23.
+
+Not covered yet: Join while a one-place provider such as Spotify plays; more than four rooms on a screen, which needs more speakers than that house has turned on; the light skins on a real screen with covers; saved stations; and a very large library.

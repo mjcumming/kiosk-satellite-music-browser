@@ -9,7 +9,15 @@ The dashboard draws both in its own skin, so they sit in a view beside your othe
 
 ![The Music page on a 1280 by 800 screen](docs/images/music-page.png)
 
+![The Artists tab of the Music browser on the same screen](docs/images/music-browser.jpg)
+
+On a portrait screen the player goes on top and the covers below:
+
+<img src="docs/images/music-page-portrait.jpg" alt="The Music page on a 1080 by 1920 portrait screen" width="360">
+
 The [Music Assistant plugin](https://github.com/mark-andrew/kiosk-satellite-music-assistant) is a separate screen that opens over the dashboard, and it does more: it opens albums and artists, has podcasts and audiobooks, and can play on the kiosk itself. Choose these cards when you want music to be a page of your dashboard.
+
+The cards are in daily use on an Echo Show 8 in landscape and a 15.6" ApoloSign frame in portrait. The layout has also been checked at sizes down to 360 by 640.
 
 ## What you need
 
@@ -143,7 +151,6 @@ From Home Assistant it reads the genre helpers and the dropdown you chose, sets 
 - Holding a volume button doesn't keep stepping, because a card can't tell when the finger lifts.
 - The browser's tabs scroll away with the page, because Kiosk Satellite can't pin part of a view.
 - Each time the lists load, the plugin reads every playlist, artist and album. A very large library is untested.
-- The cards have run on one real screen, 1280 by 800. Other sizes were tried by changing that screen's display size: 720 by 1280, 1280 by 720, 788 by 394 and 360 by 640.
 - The dashboard editor draws a card in a narrower space than the dashboard does, so a card can look too wide there.
 
 ## Build and test

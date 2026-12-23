@@ -44,7 +44,7 @@ A change is finished when all of these hold:
 
 ## Release and deploy
 
-- Versions are `major.minor.patch`. The manifest holds the version of local builds. A release takes its version from its tag.
+- Versions are `major.minor.patch`. The first public release is 0.10.0; 1.0.0 waits until more people have used the plugin. The manifest holds the version of local builds. A release takes its version from its tag.
 - A release is a stable GitHub release at a commit on `main`. `.github/workflows/build.yml` tests, builds and attaches the manifest, the ZIP and its checksum. Never attach them by hand: Kiosk Satellite and Community Plugins refuse files that GitHub Actions didn't upload.
 - [Community Plugins](https://github.com/jxlarrea/kiosk-satellite-plugins#submit-your-plugin) lists the plugin after one submission, and then picks up each new stable release by itself.
 - The maintainer publishes releases, changes the repository's visibility and opens the submission. Agents do none of these unasked.
@@ -61,5 +61,4 @@ A change is finished when all of these hold:
 None of these blocks work.
 
 - Whether one tap to play is right, or a hold should open a tile first. A trial on the maintainer's kiosk is under way.
-- The number of the first public release: 1.0.0, or 0.8.0 until more people have used it.
 - The plugin's display name, "Music browser cards" since 0.8.0.
