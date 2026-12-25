@@ -4,6 +4,13 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-25
+
+### Changed
+
+- A new icon that says music.
+- The README says how the cards differ from the Music Library and from other music plugins.
+
 ## [0.10.0] - 2026-12-23
 
 The first public release.

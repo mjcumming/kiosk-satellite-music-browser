@@ -1,3 +1,5 @@
+![Music browser cards: music as a page of your dashboard](docs/images/logo.png)
+
 # Music browser cards for Kiosk Satellite
 
 Two cards for the native dashboards of [Kiosk Satellite](https://github.com/jxlarrea/kiosk-satellite) that play music from [Music Assistant](https://www.music-assistant.io/):
@@ -15,9 +17,20 @@ On a portrait screen the player goes on top and the covers below:
 
 <img src="docs/images/music-page-portrait.jpg" alt="The Music page on a 1080 by 1920 portrait screen" width="360">
 
-The [Music Assistant plugin](https://github.com/mark-andrew/kiosk-satellite-music-assistant) is a separate screen that opens over the dashboard, and it does more: it opens albums and artists, has podcasts and audiobooks, and can play on the kiosk itself. Choose these cards when you want music to be a page of your dashboard.
-
 The cards are in daily use on an Echo Show 8 in landscape and a 15.6" ApoloSign frame in portrait. The layout has also been checked at sizes down to 360 by 640.
+
+## Why another music plugin?
+
+These cards are for picking a room and starting music with one tap, on a page that looks like the rest of your dashboard. They leave out what the others already do well:
+
+| | Best for |
+|---|---|
+| Music browser cards | A music page in your dashboard's own skin, with all your rooms on it. A tap on a cover plays it, and music can join or move between rooms |
+| [Music Library](https://kiosksatellite.com/docs/music-library/), built into Kiosk Satellite | Looking through a whole library on the full screen, from Music Assistant, Home Assistant or Sonos |
+| [Music Assistant plugin](https://github.com/mark-andrew/kiosk-satellite-music-assistant) | Full control on a screen of its own: albums and their tracks, the queue, podcasts, audiobooks and playing on the kiosk itself |
+| [Music Shelf](https://github.com/fluidman/kiosk-satellite-music-shelf) | Albums and playlists as CDs and cassettes on a shelf, for the player in the kiosk's room |
+
+There are two cards because they do two jobs. The Music page stays up for everyday use, and the Music browser is where you go to find something else.
 
 ## What you need
 
