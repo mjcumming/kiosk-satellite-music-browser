@@ -4,11 +4,11 @@ The project charter. Started 2026-12-17 from project-kit, profile `other`. The p
 
 ## Purpose
 
-Two cards that make music a page of a Kiosk Satellite native dashboard: a Music page and a Music browser, both playing from Music Assistant and drawn in the dashboard's own skin. They are for people who run Kiosk Satellite with Music Assistant and want music beside their other cards.
+The Music Assistant Dashboard Cards plugin brings a player, library browser, queue and room controls to Kiosk Satellite native dashboards. The Music page keeps common actions one tap away. Dedicated views let listeners choose music, edit a queue and manage speakers without leaving the dashboard's skin.
 
 ## Non-goals
 
-- A full Music Assistant client. The cards don't open albums or artists, edit the queue, or handle podcasts, audiobooks and sound settings. Kiosk Satellite's Now Playing and the [Music Assistant plugin](https://github.com/mark-andrew/kiosk-satellite-music-assistant) cover those.
+- Server administration, account setup and provider configuration belong in Music Assistant.
 - Code for one music provider ([ADR 0003](adr/0003-know-nothing-about-music-providers.md)).
 - Anything built in for one house ([ADR 0004](adr/0004-build-in-nothing-of-one-house.md)).
 - A look of its own. The cards take the dashboard's skin.
@@ -55,10 +55,3 @@ A change is finished when all of these hold:
 - Development needs Python 3, a JDK and an Android SDK. The tests need no kiosk.
 - A test build goes onto a kiosk with **Plugin Manager > Developer Tools > Install from ZIP**. A kiosk that got the plugin from a ZIP has to uninstall it before installing from GitHub, which deletes its settings.
 - The maintainer's kiosks and speakers are live, in a house where people are. They are off-limits to agents unless the maintainer asks. When asked: keep every speaker at volume 0 (the − and + buttons unmute), and look at the screen before every remote tap.
-
-## Open questions
-
-None of these blocks work.
-
-- Whether one tap to play is right, or a hold should open a tile first. A trial on the maintainer's kiosk is under way.
-- The plugin's display name, "Music browser cards" since 0.8.0.
