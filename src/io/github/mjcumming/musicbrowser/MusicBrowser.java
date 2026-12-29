@@ -30,7 +30,7 @@ import me.jxl.kiosk.plugins.PluginHost;
 public final class MusicBrowser implements KioskPlugin {
     private static final int PAGE = 60;      // Fills whole rows at 2 to 6 tiles across.
     private static final int MOST = 240;
-    private static final int ROOM = 40_000;  // Bytes for one list. Favorites, recent ones and the rest need the remainder of 64 KB.
+    private static final int ROOM = 34_000;  // Leave room for the queue, favorites and player within the shared 64 KB.
     private static final long STALE_MS = 5 * 60_000;
     private static final long AWAY_MS = 30 * 60_000;
     private static final long PATIENCE_MS = 2 * 60_000;   // Music Assistant can take a minute when a choice is changed.
@@ -41,10 +41,23 @@ public final class MusicBrowser implements KioskPlugin {
     private static final class Shelf {
         final String kind, icon, title;
         List<Map<String, Object>> all = new ArrayList<>(), recent = new ArrayList<>();
+        String problem;
         Shelf(String kind, String icon, String title) { this.kind = kind; this.icon = icon; this.title = title; }
     }
 
     private final Map<String, Shelf> shelves = new LinkedHashMap<>();
+    private final PlaybackQueue queue = new PlaybackQueue(this);
+    private final RoomPanel panel = new RoomPanel(this);
+    private final SoundPanel sound = new SoundPanel(this);
+    private final PlaylistEditor editor = new PlaylistEditor(this);
+    private final Explore explore = new Explore(this);
+    private final TrackPreview preview;
+    private String previewUri = "", previewStatus = "";
+    private boolean djPreview;
+    private String outputNote = "";
+    private ScheduledFuture<?> queueTimer;
+    private boolean pagedDetails;
+    boolean pagedDetails() { return pagedDetails; }
     private PluginHost host;
     private ScheduledExecutorService worker;
     private String base = "", error;
@@ -57,6 +70,7 @@ public final class MusicBrowser implements KioskPlugin {
 
     private static final String SILENT = "Music Assistant gave no reason.";
     private List<Map<String, Object>> favorites = new ArrayList<>(), played = new ArrayList<>();
+    private List<Map<String, Object>> favoritePodcasts = Collections.emptyList();
     private boolean favoritesRead, loadingFavorites, playedRead, shownBefore, browsing;
     /** Everywhere is picked. It lasts until a room is picked, or the cards have been away for half an hour. */
     private boolean everywhere;
@@ -64,6 +78,8 @@ public final class MusicBrowser implements KioskPlugin {
     /** Every player Music Assistant names, by id, as it last described them. */
     private final Map<String, Map<?, ?>> players = new LinkedHashMap<>();
     private boolean playersRead, following;
+    private ScheduledFuture<?> returnTimer;
+    private String idlePlayer = "";
     /** The picked speaker. Kept in a file, so a restart of the kiosk doesn't forget it. */
     private String picked = "";
     /** The first of the rooms on the buttons, when there are more than fit. */
@@ -71,6 +87,9 @@ public final class MusicBrowser implements KioskPlugin {
     private Map<String, Object> shownRoom;
     private long roomAt, joinedAt;
     private double began;
+    private List<Object> playingItem;
+    private int seekKey;
+    private int previewLevel = 100;
     private final java.util.Set<String> pairs = new java.util.HashSet<>();
     private final Map<String, Map<String, Object>> waiting = new LinkedHashMap<>();
     private final java.util.ArrayDeque<Long> shownAt = new java.util.ArrayDeque<>();
@@ -93,23 +112,29 @@ public final class MusicBrowser implements KioskPlugin {
 
     private String tab = "favorites", letter = "";
     private int show = PAGE;
-    private String query = "", searchNote;
-    private int searches;
-    private List<Object> results = new ArrayList<>();
+    private final LibraryPage browse = new LibraryPage(this);
 
     private String uri = "", state = "", why;
     private Tap last;
     private ScheduledFuture<?> clear;
 
+    public MusicBrowser() { preview = new TrackPreview(this); }
+
+    MusicBrowser(TrackPreview.Output output) { preview = new TrackPreview(this, output); }
+    MusicBrowser(TrackPreview.Output output, DjPreview dj) { preview = new TrackPreview(this, output, dj); }
+
     @Override public void start(PluginHost host, Map<String, Object> settings) {
         this.host = host;
         this.settings = settings;
+        djPreview = Boolean.TRUE.equals(settings.get("djPreview"));
+        preview.initialize(host);
         worker = Executors.newSingleThreadScheduledExecutor();
         shelves.put("playlists", new Shelf("playlists", "mdi:playlist-music", "All playlists"));
         shelves.put("radios", new Shelf("radios", "mdi:radio-tower", "Stations"));
         shelves.put("genres", new Shelf("genres", "mdi:music-circle-outline", "More genres"));
         shelves.put("artists", new Shelf("artists", "mdi:account-music", "All artists"));
         shelves.put("albums", new Shelf("albums", "mdi:album", "All albums"));
+        shelves.put("podcasts", new Shelf("podcasts", "mdi:podcast", "All podcasts"));
         later(this::publishUi);
         try { picked = new String(Files.readAllBytes(memory()), StandardCharsets.UTF_8).trim(); } catch (IOException | RuntimeException none) { /* Nothing picked yet. */ }
         later(this::publishRoom);
@@ -122,10 +147,21 @@ public final class MusicBrowser implements KioskPlugin {
     }
 
     @Override public void configure(Map<String, Object> settings) {
-        later(() -> { this.settings = settings; firstRoom = 0; followDropdown(); publishRoom(); });
+        later(() -> {
+            cancelReturn();
+            this.settings = settings;
+            changeOutput(Boolean.TRUE.equals(settings.get("djPreview")));
+            firstRoom = 0;
+            followDropdown();
+            if (playersRead) offerSpeakers();
+            publishRoom();
+        });
     }
 
-    @Override public void stop() { if (worker != null) worker.shutdownNow(); }
+    @Override public void stop() {
+        if (worker != null) worker.shutdownNow();
+        preview.close();
+    }
 
     @Override public void onEvent(String event, Map<String, Object> payload) {
         if (event.equals("ks.ma.subscription.players")) { later(() -> player(payload)); return; }
@@ -136,7 +172,17 @@ public final class MusicBrowser implements KioskPlugin {
         later(() -> {
             Object cards = payload.get("cards"), browser = cards instanceof Map ? ((Map<?, ?>) cards).get("browser") : null;
             boolean open = browser instanceof Map && number(((Map<?, ?>) browser).get("shown")) > 0;
-            if (browsing && !open) open("favorites");   // The next visit starts on Favorites.
+            Object music = cards instanceof Map ? ((Map<?, ?>) cards).get("music") : null;
+            if (!shown || !(music instanceof Map) || number(((Map<?, ?>) music).get("shown")) == 0) {
+                queue.hide("music");
+                sound.close();
+                panel.close();
+            }
+            if (!shown || !open) {
+                preview.close();
+                queue.hide("browser");
+                if (browsing || detail != null) open("favorites");   // The next visit starts on Favorites.
+            }
             browsing = open;
             if (shown) measure();
             long now = System.currentTimeMillis();
@@ -146,6 +192,7 @@ public final class MusicBrowser implements KioskPlugin {
             }
             if (!shown && shownBefore) hiddenAt = now;
             shownBefore = shown;
+            scheduleReturn();
         });
     }
 
@@ -154,62 +201,413 @@ public final class MusicBrowser implements KioskPlugin {
         if (arguments.get("args") instanceof List) for (Object a : (List<?>) arguments.get("args")) args.add(String.valueOf(a));
         String first = args.isEmpty() ? "" : args.get(0);
         later(() -> {
+            cancelReturn();
             switch (command) {
                 case "refresh": load(); break;
                 case "more": show = Math.min(show + PAGE, MOST); publish(); break;
-                case "tab": open(first); break;
+                case "tab":
+                    if (args.size() == 1) open(first);
+                    else if (detail == null && explore.active() && tab.equals(first) && (args.size() == 3 || args.size() == 4))
+                        explore.change(args.get(1), args.get(2), args.size() == 4 ? args.get(3) : "");
+                    else if (detail == null && (args.size() == 2 || args.size() == 3))
+                        browse.change(first, args.get(1), args.size() == 3 ? args.get(2) : "");
+                    break;
+                case "details": details(args); break;
+                case "choose": choose(args); break;
+                case "queue":
+                    if (first.equals("open")) { preview.close(); editor.close(); sound.close(); panel.close(); }
+                    queue.command(args);
+                    if (queue.isOpen() && queueTimer == null) pollQueue();
+                    break;
                 case "jump": letter = first.equals("all") ? "" : first; show = PAGE; publish(); break;
-                case "search": if (!first.trim().isEmpty()) search(first.trim()); break;
-                case "play": if (args.size() == 3) tap(new Tap(args, current(), everywhere ? together() : Collections.emptyList())); break;
+                case "search":
+                    if (!first.trim().isEmpty()) {
+                        closeDetails();
+                        explore.close();
+                        tab = "search";
+                        browse.open(tab, first.trim());
+                    }
+                    break;
+                case "play":
+                    if (args.size() == 3 || args.size() == 4 && args.get(3).equals(destination()))
+                        tap(new Tap(args, current(), everywhere ? together() : Collections.emptyList(), false));
+                    break;
                 case "room":
-                    if (first.equals("more")) { firstRoom += 3; publishRoom(); }
+                    if (first.equals("sound") && args.size() >= 2) {
+                        if (args.size() == 2 && args.get(1).equals("open") && panel.ready() && !sound.isOpen()) sound.open();
+                        else if (sound.isOpen()) sound.command(args);
+                    }
+                    else if (first.equals("manage") && args.size() > 1 && !sound.isOpen()) {
+                        if (args.get(1).equals("open") && args.size() == 2) { preview.close(); queue.hide("music"); }
+                        panel.command(args);
+                    }
+                    else if (first.equals("more")) { firstRoom += 3; publishRoom(); }
                     else if (first.equals("everywhere")) everywhere();
                     else if (!first.isEmpty()) room(first);
                     break;
                 case "everywhere": everywhere(); break;
-                case "join": case "move": if (!first.isEmpty()) bring(first, command.equals("move")); break;
-                case "leave": part(); break;
+                case "join": case "move":
+                    if (!first.isEmpty() && (args.size() == 1 || args.size() == 2 && current().equals(args.get(1))))
+                        bring(first, command.equals("move"));
+                    break;
+                case "leave":
+                    if (args.isEmpty() || args.size() == 2 && current().equals(first) && queueId().equals(args.get(1))) part();
+                    break;
                 case "volume": volume(!first.equals("down")); break;
                 case "mute": mute(); break;
-                case "previous": case "next": case "playPause": transport(command); break;
+                case "playPause":
+                    if (args.isEmpty()) transport(command, queueId());
+                    else if (args.size() == 3 && first.equals("seek")) seek(args.get(1), args.get(2));
+                    break;
+                case "previous": case "next": transport(command, queueId()); break;
                 case "off": off(); break;
                 default:
             }
+            scheduleReturn();
         });
     }
 
     private void open(String next) {
-        if (!Arrays.asList("favorites", "playlists", "radio", "artists", "albums").contains(next)) return;
+        if (LibraryPage.TABS.stream().noneMatch(t -> next.equals(t.get("key")))) return;
+        closeDetails();
+        explore.close();
+        browse.close();
         tab = next;
         letter = "";
         show = PAGE;
-        publish();
+        if (next.equals("tracks") || next.equals("audiobooks")) browse.open(next, "");
+        else if (next.equals("discover") || next.equals("browse")) explore.open(next);
+        else publish();
+    }
+
+    // ---- Browser options and individual tracks ----
+
+    private static final int DETAIL_PAGE = 12;
+    private final Map<String, Map<?, ?>> visibleTiles = new HashMap<>();
+    private Detail detail;
+    private int revision;
+
+    /** Commands name a row on this page. A late tap can't act on a new page or a different room. */
+    private final class Detail {
+        final String room = current(), target = queueId();
+        final boolean every = everywhere;
+        final Map<String, Object> main;
+        final List<Map<String, Object>> rows = new ArrayList<>();
+        final String[] parts;
+        final Detail parent;
+        String key, endpoint, note;
+        String libraryId = "", favoriteNote;
+        Boolean favorite;
+        int offset, listRequest;
+        boolean more, adding, albums;
+
+        Detail(Map<?, ?> selection, String[] parts, Detail parent) {
+            this.parent = parent;
+            this.parts = parts;
+            main = choice(selection, "main");
+            String type = parts[1];
+            if (type.equals("podcast")) endpoint = "music/podcasts/podcast_episodes";
+            else if (Arrays.asList("album", "playlist", "artist").contains(type))
+                endpoint = "music/" + type + "s/" + type + "_tracks";
+        }
+
+        /** Search results can have a provider ID even when the item already has a heart in the library. */
+        void readFavorite() {
+            if (!Arrays.asList("album", "artist", "playlist", "track", "radio", "audiobook", "podcast").contains(parts[1])) return;
+            Map<String, Object> args = new HashMap<>();
+            args.put("media_type", parts[1]);
+            args.put("provider_instance_id_or_domain", parts[0]);
+            args.put("item_id", parts[2]);
+            ask("music/get_library_item", args, (ok, result, reason) -> later(() -> {
+                if (!ok || result != null && !(result instanceof Map)) return;
+                Map<?, ?> saved = result instanceof Map ? (Map<?, ?>) result : Collections.emptyMap();
+                libraryId = text(saved.get("item_id"));
+                favorite = Boolean.TRUE.equals(saved.get("favorite"));
+                if (favorite && libraryId.isEmpty()) favorite = null;
+                if (detail == this) publish();
+            }));
+        }
+
+        void toggleFavorite() {
+            if (favorite == null) return;
+            boolean remove = favorite;
+            Map<String, Object> args = new HashMap<>();
+            if (remove) {
+                args.put("media_type", parts[1]);
+                args.put("library_item_id", libraryId);
+            } else args.put("item", main.get("uri"));
+            favorite = null;
+            favoriteNote = "Saving…";
+            key = String.valueOf(++revision);
+            publish();
+            String command = remove ? "music/favorites/remove_item" : "music/favorites/add_item";
+            changeRooms(command, args, () -> detail == this, (ok, result, reason) -> later(() -> {
+                favoriteNote = ok ? null : plain(reason).isEmpty() ? "Couldn’t update favorites." : clip(plain(reason));
+                if (detail == this) publish();
+                readFavorite();
+                // Even if the provider refused the change, Music Assistant may already have saved it.
+                if (parts[1].equals("track") || parts[1].equals("audiobook")) browse.refreshFavorites();
+                else if (loadingFavorites) refreshFavoritesAgain = true;
+                else loadFavorites();
+            }));
+        }
+
+        void artistList(boolean showAlbums) {
+            if (!parts[1].equals("artist") || albums == showAlbums) return;
+            albums = showAlbums;
+            endpoint = albums ? "music/artists/artist_albums" : "music/artists/artist_tracks";
+            rows.clear(); // The 2.10 page cache belongs to the previous list.
+            page(0);
+        }
+
+        void openAlbum(String index) {
+            if (!albums) return;
+            int i;
+            try { i = Integer.parseInt(index); } catch (NumberFormatException invalid) { return; }
+            int start = pagedDetails ? 0 : offset;
+            if (i < start || i >= start + DETAIL_PAGE || i >= rows.size()) return;
+            Map<String, Object> album = rows.get(i);
+            String[] uri = text(album.get("uri")).split("://|/", 3);
+            if (uri.length != 3 || !uri[1].equals("album") || uri[2].isEmpty()) return;
+            detail = new Detail(album, uri, this);
+            detail.page(0);
+        }
+
+        void page(int start) {
+            preview.stop();
+            if (key == null) readFavorite();
+            key = String.valueOf(++revision);
+            offset = start;
+            if (endpoint == null || !pagedDetails && !rows.isEmpty()) { publish(); return; }
+            int request = ++listRequest;
+            note = "Loading…";
+            rows.clear();
+            more = false;
+            publish();
+            Map<String, Object> a = new HashMap<>();
+            a.put("provider_instance_id_or_domain", parts[0]);
+            a.put("item_id", parts[2]);
+            // 2.10 returns the entire collection. 2.11 can return one page plus a lookahead.
+            if (pagedDetails) { a.put("offset", start); a.put("limit", DETAIL_PAGE + 1); }
+            ask(endpoint, a, (ok, data, reason) -> later(() -> {
+                if (detail != this || listRequest != request) return;
+                if (!ok || !(data instanceof List)) {
+                    note = "too_large".equals(reason) ? "This list is too large for the kiosk." : "Couldn’t load the list. " + plain(reason);
+                } else {
+                    for (Object o : (List<?>) data) {
+                        if (!(o instanceof Map)) continue;
+                        Map<?, ?> raw = (Map<?, ?>) o;
+                        Map<String, Object> t = albums ? tile(raw, "albums", "mdi:album") : tile(raw, "tracks", "mdi:music-note");
+                        if (text(t.get("uri")).isEmpty()) continue;
+                        String title = text(raw.get("name")).trim();
+                        t.put("name", title.length() > 140 ? title.substring(0, 139) + "…" : title);
+                        int seconds = (int) number(raw.get("duration"));
+                        String sub = text(t.get("sub"));
+                        if (albums && number(raw.get("year")) > 0)
+                            sub += (sub.isEmpty() ? "" : " · ") + (int) number(raw.get("year"));
+                        if (seconds > 0) sub += (sub.isEmpty() ? "" : " · ") + String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60);
+                        t.put("sub", sub);
+                        rows.add(choice(t, String.valueOf(rows.size())));
+                    }
+                    note = rows.isEmpty() ? "Nothing here yet." : null;
+                }
+                publish();
+            }));
+        }
+
+        Map<String, Object> data() {
+            Map<String, Object> data = new HashMap<>();
+            int start = pagedDetails ? 0 : offset;
+            more = rows.size() > start + DETAIL_PAGE;
+            data.put("main", main);
+            data.put("favorite", favorite);
+            data.put("favoriteNote", favoriteNote);
+            if (parts[1].equals("artist")) {
+                data.put("artist", true);
+                data.put("albums", albums);
+            }
+            data.put("key", key);
+            data.put("target", target.isEmpty() ? "No speaker" : queueName());
+            data.put("note", note);
+            data.put("items", first(rows.subList(start, rows.size()), DETAIL_PAGE));
+            data.put("older", offset > 0);
+            data.put("newer", more);
+            data.put("offset", offset);
+            return data;
+        }
+    }
+
+    private static Map<String, Object> choice(Map<?, ?> tile, String index) {
+        Map<String, Object> row = new HashMap<>();
+        row.put("index", index);
+        for (String field : Arrays.asList("name", "sub", "uri")) row.put(field, tile.get(field));
+        row.put("track", text(tile.get("uri")).contains("://track/"));
+        row.put("playlist", text(tile.get("uri")).contains("://playlist/"));
+        return row;
+    }
+
+    private void closeDetails() {
+        editor.close();
+        preview.stop();
+        detail = null;
+    }
+
+    private void details(List<String> args) {
+        if (!args.isEmpty() && args.get(0).equals("edit")) {
+            if (detail != null && editor.isOpen()) {
+                if (detail.room.equals(current()) && detail.target.equals(queueId()) && detail.every == everywhere) editor.command(args);
+                else { closeDetails(); publish(); }
+            }
+            return;
+        }
+        if (editor.isOpen()) return;
+        if (queue.isOpen() || args.isEmpty() || args.size() != (args.get(0).equals("openAlbum") ? 3 : 2)) return;
+        String action = args.get(0), value = args.get(1);
+        if (action.equals("open")) {
+            Map<?, ?> tile = visibleTiles.get(value);
+            String[] parts = value.split("://|/", 3);
+            if (tile == null || parts.length != 3 || parts[2].isEmpty()) return;
+            detail = new Detail(tile, parts, null);
+            detail.page(0);
+        } else if (detail != null && detail.key.equals(value)) {
+            if (!detail.room.equals(current()) || !detail.target.equals(queueId()) || detail.every != everywhere) {
+                closeDetails(); publish(); return;
+            }
+            if (action.equals("back")) {
+                Detail parent = detail.parent;
+                closeDetails();
+                detail = parent;
+                if (parent != null) parent.key = String.valueOf(++revision);
+                publish();
+            }
+            else if (action.equals("favorite")) detail.toggleFavorite();
+            else if (action.equals("albums") || action.equals("tracks")) detail.artistList(action.equals("albums"));
+            else if (action.equals("openAlbum")) detail.openAlbum(args.get(2));
+            else if (action.equals("older") && detail.offset > 0) detail.page(detail.offset - DETAIL_PAGE);
+            else if (action.equals("newer") && detail.more) detail.page(detail.offset + DETAIL_PAGE);
+        }
+    }
+
+    private void changeOutput(boolean headphones) {
+        if (headphones == djPreview) return;
+        preview.close();
+        djPreview = headphones;
+        outputNote = "";
+        // A button drawn for headphones must never become a command to use the kiosk speaker.
+        if (detail != null) { detail.key = String.valueOf(++revision); publish(); }
+        publishUi();
+    }
+
+    private void choose(List<String> args) {
+        Detail d = detail;
+        if (args.size() != 4 || d == null || queue.isOpen() || editor.isOpen() || !d.key.equals(args.get(1))) return;
+        if (!d.room.equals(current()) || !d.target.equals(queueId()) || d.every != everywhere) { closeDetails(); publish(); return; }
+        String action = args.get(0), index = args.get(2);
+        if (action.equals("output")) {
+            if (!index.equals("kiosk") && !index.equals("dj")) return;
+            boolean headphones = index.equals("dj");
+            if (headphones == djPreview) {
+                if (!outputNote.isEmpty()) { outputNote = ""; publishUi(); }
+                return;
+            }
+            preview.close();
+            try {
+                host.updateSettings(Collections.singletonMap("djPreview", headphones));
+                changeOutput(headphones);
+            } catch (RuntimeException refused) {
+                d.key = String.valueOf(++revision);
+                publish();
+                outputNote = "Couldn’t save the output. Choose again or use the plugin settings.";
+                publishUi();
+            }
+            return;
+        }
+        if (action.equals("level")) {
+            int level = percent(index);
+            if (level >= 0) {
+                previewLevel = level;
+                preview.level(level);
+                publishUi();
+            }
+            return;
+        }
+        Map<String, Object> row = d.main;
+        if (!index.equals("main")) {
+            int i;
+            try { i = Integer.parseInt(index); } catch (NumberFormatException invalid) { return; }
+            int start = pagedDetails ? 0 : d.offset;
+            if (i < start || i >= start + DETAIL_PAGE || i >= d.rows.size()) return;
+            row = d.rows.get(i);
+        }
+        String media = text(row.get("uri")), name = text(row.get("name"));
+        if (action.equals("playlist")) {
+            if (!Boolean.TRUE.equals(row.get("track")) && !Boolean.TRUE.equals(row.get("playlist"))) return;
+            preview.stop();
+            editor.open(media, name);
+        } else if (action.equals("stop")) {
+            if (media.equals(previewUri)) preview.stop();
+        } else if (action.equals("preview")) {
+            if (!Boolean.TRUE.equals(row.get("track")) || !outputNote.isEmpty()) return;
+            String mode = args.get(3);
+            if ((mode.equals("dj") || mode.equals("kiosk")) && mode.equals("dj") != djPreview) return;
+            if (media.equals(previewUri) && !previewStatus.equals("failed") && !previewStatus.equals("headset")) preview.stop();
+            else preview.play(media, base, djPreview);
+        } else if (action.equals("play")) {
+            tap(new Tap(Arrays.asList(media, name, args.get(3)), current(), everywhere ? together() : Collections.emptyList(), true));
+        } else if ((action.equals("next") || action.equals("add")) && !d.adding) {
+            preview.stop();
+            if (d.target.isEmpty()) { ui(media, "failed", "No speaker available.", 8); return; }
+            d.adding = true;
+            ui(media, "adding", null, 30);
+            Map<String, Object> params = new HashMap<>();
+            params.put("queue_id", d.target);
+            params.put("media", media);
+            params.put("option", action);
+            askQueue(d.target, "player_queues/play_media", params, (ok, result, reason) -> later(() -> {
+                d.adding = false;
+                if (ok) queue.refresh();
+                if (detail != d || !uri.equals(media) || !state.equals("adding")) return;
+                ui(media, ok ? (action.equals("add") ? "added" : "next") : "failed", ok ? null : plain(reason), 6);
+            }));
+        }
+    }
+
+    void previewState(String track, String status) {
+        if (worker == null || worker.isShutdown()) return;
+        previewUri = track;
+        previewStatus = status;
+        publishUi();
     }
 
     // ---- Playing ----
 
     /** A tile that was tapped, with where it should play. `together` is every speaker for Everywhere, and else empty. */
-    private static final class Tap {
-        final String pick, title, home, room;
+    private final class Tap {
+        final String pick, title, home, room, target;
+        final boolean direct;
         final List<String> together;
         final long at = System.currentTimeMillis();
         /** What the queue held when this was tapped. Every play makes new queue items, so the same one means old music. */
         String before = "";
-        Tap(List<String> args, String room, List<String> together) {
+        Tap(List<String> args, String room, List<String> together, boolean direct) {
+            this.direct = direct;
             pick = args.get(0); title = args.get(1); home = args.get(2);
             this.room = room;
             this.together = together;
+            target = together.isEmpty() ? queueId() : room;
         }
     }
 
     /** One tap plays, whatever is on. The last tap wins: answers for an earlier one are ignored. */
     private void tap(Tap tap) {
-        if (state.equals("starting") && tap.pick.equals(uri) && last != null && tap.room.equals(last.room) && tap.together.equals(last.together)) return;   // A double tap.
+        preview.stop();
+        if (state.equals("starting") && tap.pick.equals(uri) && last != null && tap.room.equals(last.room) && tap.target.equals(last.target) && tap.together.equals(last.together)) return;   // A double tap.
         last = tap;
         if (!available(tap.room)) { ui(tap.pick, "failed", tap.room.isEmpty() ? "No speaker found." : "The speaker isn’t available.", 10); return; }
+        if (tap.target.isEmpty()) { failed(tap, "The group leader isn’t available."); return; }
         ui(tap.pick, "starting", null, (int) (PATIENCE_MS / 1000) + 30);
-        // A speaker's own queue has the speaker's id, also while it plays along with another.
-        ask("player_queues/get", Collections.singletonMap("queue_id", tap.room), (found, queue, why) -> later(() -> {
+        // The queue heard by a follower belongs to the leader. Compare and start on that same queue.
+        ask("player_queues/get", Collections.singletonMap("queue_id", tap.target), (found, queue, why) -> later(() -> {
             if (found && queue instanceof Map) tap.before = item((Map<?, ?>) queue);
         }));
         if (tap.pick.startsWith("find:")) find(tap);
@@ -242,7 +640,7 @@ public final class MusicBrowser implements KioskPlugin {
      */
     private void play(Tap tap, String media) {
         if (tap != last) return;
-        if (tap.together.isEmpty()) { alone(tap, () -> start(tap, media)); return; }
+        if (tap.together.isEmpty()) { start(tap, media); return; }
         List<String> others = new ArrayList<>(tap.together);
         others.remove(tap.room);
         Map<String, Object> args = new HashMap<>();
@@ -264,43 +662,23 @@ public final class MusicBrowser implements KioskPlugin {
         }));
     }
 
-    /** Takes the room out of its group, or the others out of the group it leads. */
-    private void alone(Tap tap, Runnable then) {
-        ask("players/get", Collections.singletonMap("player_id", tap.room), (ok, data, reason) -> later(() -> {
-            if (tap != last) return;
-            Map<?, ?> player = ok && data instanceof Map ? (Map<?, ?>) data : Collections.emptyMap();
-            List<String> leave = new ArrayList<>();
-            if ("group".equals(player.get("type"))) { then.run(); return; }   // Its speakers belong to it.
-            if (!text(player.get("synced_to")).isEmpty()) leave.add(tap.room);
-            else if (player.get("group_members") instanceof List)
-                for (Object m : (List<?>) player.get("group_members")) if (!tap.room.equals(text(m))) leave.add(text(m));
-            ungroup(tap, leave, then);
-        }));
-    }
-
-    private void ungroup(Tap tap, List<String> leave, Runnable then) {
-        if (tap != last) return;
-        if (leave.isEmpty()) { then.run(); return; }
-        ask("players/cmd/ungroup", Collections.singletonMap("player_id", leave.get(0)), (ok, data, reason) -> later(() -> {
-            if (!ok) host.log("Ungroup: " + reason);
-            ungroup(tap, leave.subList(1, leave.size()), then);
-        }));
-    }
-
     private void start(Tap tap, String media) {
         if (tap != last) return;
         String type = media.replaceFirst("^.*?://", "").replaceFirst("/.*$", "");
         // An artist, a genre and a song carry on with music like it: Music Assistant makes an endless playlist from one.
-        boolean radio = Arrays.asList("artist", "genre", "track").contains(type);
+        boolean radio = type.equals("artist") || type.equals("genre") || type.equals("track") && !tap.direct;
         Map<String, Object> args = new HashMap<>();
-        args.put("queue_id", tap.room);
+        args.put("queue_id", tap.target);
         args.put("media", radio ? "radio_playlist://playlist/" + media : media);
         args.put("option", "replace");
-        ask("player_queues/play_media", args, (ok, result, reason) -> later(() -> {
+        PluginHost.CommandCallback done = (ok, result, reason) -> later(() -> {
             // A slow provider can take longer than the 25 seconds a call may, and still play.
             if (ok || "timeout".equals(reason)) check(tap, 15, SILENT);
             else failed(tap, plain(reason));
-        }));
+        });
+        if (tap.together.isEmpty()) changeRooms("player_queues/play_media", args,
+                () -> tap == last && tap.room.equals(current()) && tap.target.equals(queueId()) && !everywhere, done);
+        else ask("player_queues/play_media", args, done);
     }
 
     /**
@@ -310,7 +688,7 @@ public final class MusicBrowser implements KioskPlugin {
      */
     private void check(Tap tap, int tries, String problem) {
         if (tap != last) return;
-        ask("player_queues/get", Collections.singletonMap("queue_id", tap.room), (ok, data, reason) -> later(() -> {
+        ask("player_queues/get", Collections.singletonMap("queue_id", tap.target), (ok, data, reason) -> later(() -> {
             if (tap != last) return;
             Map<?, ?> queue = ok && data instanceof Map ? (Map<?, ?>) data : Collections.emptyMap();
             Object extra = queue.get("extra_attributes");
@@ -330,6 +708,7 @@ public final class MusicBrowser implements KioskPlugin {
 
     private void playing(Tap tap) {
         ui(tap.pick, "playing", null, 8);
+        queue.refresh();
         loadedAt = 0;   // The Recent rows have changed.
         if (tap.home.startsWith("ks://")) worker.schedule(guarded(() -> { if (tap == last) leave(tap.home); }), 1500, TimeUnit.MILLISECONDS);
     }
@@ -353,7 +732,7 @@ public final class MusicBrowser implements KioskPlugin {
     }
 
     /** Reads every speaker. `run` is a refresh asked for on the settings page, or empty. */
-    private void loadPlayers(String run) {
+    void loadPlayers(String run) {
         Map<String, Object> args = new HashMap<>();
         args.put("return_unavailable", true);
         args.put("return_disabled", false);
@@ -361,6 +740,8 @@ public final class MusicBrowser implements KioskPlugin {
             if (ok && data instanceof List) {
                 players.clear();
                 for (Object p : (List<?>) data) if (p instanceof Map) players.put(text(((Map<?, ?>) p).get("player_id")), (Map<?, ?>) p);
+                String home = text(settings.get("defaultRoom"));
+                if (!playersRead && dropdown.isEmpty() && rooms().contains(home)) picked = home;
                 playersRead = true;
                 playersChanged();
             } else host.log("Speakers failed: " + reason);
@@ -379,6 +760,7 @@ public final class MusicBrowser implements KioskPlugin {
     }
 
     private void playersChanged() {
+        scheduleReturn();
         // The first time, show the room where music is playing. After that it stays until someone picks another.
         if (picked.isEmpty()) {
             List<String> rooms = rooms();
@@ -387,13 +769,28 @@ public final class MusicBrowser implements KioskPlugin {
         }
         joinLate();
         publishRoom();
-        List<String> ids = usable(), names = new ArrayList<>();
-        for (String id : ids) { String name = text(players.get(id).get("name")); names.add(name.length() > 80 ? name.substring(0, 80) : name); }
-        if (choices.equals(ids + "" + names)) return;
-        choices = ids + "" + names;
+        offerSpeakers();
+    }
+
+    private void offerSpeakers() {
+        List<String> ids = usable(), names = new ArrayList<>(), defaults = rooms(), labels = new ArrayList<>();
+        for (String id : ids) names.add(clip(text(speaker(id).get("name"))));
+        for (String id : defaults) labels.add(clip(name(id)));
+        String next = ids + "" + names + defaults + labels;
+        if (choices.equals(next)) return;
+        choices = next;
+        offerChoices("localPlayer", ids, names);
+        offerChoices("defaultRoom", defaults, labels);
+        offerChoices("rooms.speaker", ids, names);
+    }
+
+    private void offerChoices(String key, List<String> ids, List<String> names) {
         int most = Math.min(200, ids.size());
-        try { host.setSettingChoices("rooms.speaker", ids.subList(0, most).toArray(new String[0]), names.subList(0, most).toArray(new String[0])); }
-        catch (RuntimeException old) { host.log("Speaker choices: " + old); }
+        try {
+            host.setSettingChoices(key, ids.subList(0, most).toArray(new String[0]), names.subList(0, most).toArray(new String[0]));
+        } catch (RuntimeException old) {
+            host.log("Speaker choices: " + old);
+        }
     }
 
     /**
@@ -418,18 +815,17 @@ public final class MusicBrowser implements KioskPlugin {
     /** Speakers that can play, by name. What Music Assistant hides, and anything that isn't a speaker, stays out. */
     private List<String> usable() {
         List<String> ids = new ArrayList<>();
-        for (Map.Entry<String, Map<?, ?>> e : players.entrySet()) {
-            Map<?, ?> p = e.getValue();
-            if (Arrays.asList("player", "multi_channel", "stereo_pair", "group").contains(text(p.get("type"))) && available(e.getKey())
-                && !Boolean.TRUE.equals(p.get("hide_in_ui")) && !Boolean.TRUE.equals(p.get("private")) && !Boolean.TRUE.equals(p.get("needs_setup"))) ids.add(e.getKey());
-        }
+        for (String id : players.keySet()) if (available(id)) ids.add(id);
         Collections.sort(ids, (a, b) -> text(players.get(a).get("name")).compareToIgnoreCase(text(players.get(b).get("name"))));
         return ids;
     }
 
-    private boolean available(String id) {
+    boolean available(String id) {
         Map<?, ?> p = players.get(id);
-        return p != null && !Boolean.FALSE.equals(p.get("available")) && !Boolean.FALSE.equals(p.get("enabled"));
+        return p != null && !Boolean.FALSE.equals(p.get("available")) && !Boolean.FALSE.equals(p.get("enabled"))
+                && Arrays.asList("player", "multi_channel", "stereo_pair", "group").contains(text(p.get("type")))
+                && !Boolean.TRUE.equals(p.get("hide_in_ui")) && !Boolean.TRUE.equals(p.get("private"))
+                && !Boolean.TRUE.equals(p.get("needs_setup"));
     }
 
     /** The rooms chosen in the settings, in that order, or else every speaker. */
@@ -441,38 +837,62 @@ public final class MusicBrowser implements KioskPlugin {
         return chosen;
     }
 
-    private List<String> rooms() {
+    List<String> rooms() {
         Map<String, String> chosen = chosen();
         if (chosen.isEmpty()) return usable();
         List<String> ids = new ArrayList<>();
         for (String id : chosen.keySet()) if (available(id)) ids.add(id);
+        String local = localPlayer();
+        if (!local.isEmpty() && !ids.contains(local)) ids.add(local);
         return ids;
     }
 
-    private String name(String id) {
+    String localPlayer() {
+        String local = text(settings.get("localPlayer"));
+        return available(local) ? local : "";
+    }
+
+    String name(String id) {
         String own = chosen().get(id);
         if (own != null && !own.isEmpty()) return own;
         return players.get(id) == null ? "" : text(players.get(id).get("name"));
     }
 
     /** The picked room. With Everywhere it's the speaker the others follow. */
-    private String current() {
+    String current() {
         if (everywhere) { List<String> all = together(); if (!all.isEmpty()) return all.get(0); }
         List<String> rooms = rooms();
         // A speaker that is away stays picked, so a choice never lands in another room by surprise.
-        if (rooms.contains(picked) || players.containsKey(picked) && (chosen().isEmpty() || chosen().containsKey(picked)) || !playersRead) return picked;
+        if (rooms.contains(picked) || !playersRead || !picked.isEmpty() &&
+                (chosen().isEmpty() || chosen().containsKey(picked) || picked.equals(settings.get("localPlayer")))) return picked;
         return rooms.isEmpty() ? "" : rooms.get(0);
     }
 
-    /** The speaker whose music this one plays: itself, or the one it follows. */
-    private Map<?, ?> leader(String id) {
-        Map<?, ?> p = players.get(id);
-        if (p == null) return Collections.emptyMap();
-        for (String key : new String[] {"synced_to", "active_group"}) {
-            Map<?, ?> lead = players.get(text(p.get(key)));
-            if (lead != null) return lead;
-        }
-        return p;
+    Map<?, ?> speaker(String id) { return players.getOrDefault(id, Collections.emptyMap()); }
+
+    /** Never fall back to a follower's own queue while its leader is missing. */
+    Map<?, ?> leader(String id) {
+        Map<?, ?> p = speaker(id);
+        String parent = text(p.get("synced_to"));
+        if (parent.isEmpty()) parent = text(p.get("active_group"));
+        return parent.isEmpty() ? p : speaker(parent);
+    }
+
+    boolean grouped(String id) {
+        if (id.isEmpty()) return false;
+        Map<?, ?> p = speaker(id);
+        if (!text(p.get("synced_to")).isEmpty() || !text(p.get("active_group")).isEmpty() || "group".equals(p.get("type"))) return true;
+        if (p.get("group_members") instanceof List)
+            for (Object member : (List<?>) p.get("group_members")) if (!id.equals(member)) return true;
+        for (Map<?, ?> other : players.values()) if (id.equals(other.get("synced_to"))) return true;
+        return false;
+    }
+
+    boolean temporaryMember(String id) {
+        Map<?, ?> p = speaker(id), lead = leader(id);
+        return !text(p.get("synced_to")).isEmpty() && !lead.isEmpty() && lead != p
+            && text(p.get("active_group")).isEmpty() && text(lead.get("active_group")).isEmpty()
+            && !"group".equals(p.get("type")) && !"group".equals(lead.get("type"));
     }
 
     private static boolean lists(Map<?, ?> player, String key, String id) { return player.get(key) instanceof List && ((List<?>) player.get(key)).contains(id); }
@@ -481,8 +901,9 @@ public final class MusicBrowser implements KioskPlugin {
      * Music Assistant leaves out speakers that already play together, and for up to a minute after a group stops some
      * that could. So a pair that could once still counts.
      */
-    private boolean joins(String a, String b) {
+    boolean joins(String a, String b) {
         Map<?, ?> one = players.get(a), two = players.get(b);
+        if (one == null || two == null || leader(a).isEmpty() || leader(b).isEmpty()) return false;
         String pair = a.compareTo(b) < 0 ? a + " " + b : b + " " + a;
         if (lists(one, "can_group_with", b) || lists(two, "can_group_with", a) || leader(a) == leader(b)) pairs.add(pair);
         return pairs.contains(pair);
@@ -511,8 +932,8 @@ public final class MusicBrowser implements KioskPlugin {
         ask("players/cmd/" + command, args, (ok, data, reason) -> { if (!ok) host.log("Music Assistant, " + command + ": " + reason); });
     }
 
-    /** Picking a room only shows it. The next choice plays there alone. */
-    private void room(String id) {
+    /** Picking a room follows its existing queue and group. */
+    void room(String id) {
         if (!rooms().contains(id)) return;
         everywhere = false;
         pick(id);
@@ -528,9 +949,74 @@ public final class MusicBrowser implements KioskPlugin {
     }
 
     private void pick(String id) {
+        cancelReturn();
         picked = id;
         try { Files.write(memory(), id.getBytes(StandardCharsets.UTF_8)); } catch (IOException | RuntimeException e) { host.log("The room wasn't kept: " + e); }
         publishRoom();
+    }
+
+    private void cancelReturn() {
+        if (returnTimer != null) returnTimer.cancel(false);
+        returnTimer = null;
+        idlePlayer = "";
+    }
+
+    /** Never change the destination under an open editor or write a shared room selection on a timer. */
+    private boolean canReturn(String home) {
+        return playersRead && !everywhere && dropdown.isEmpty() && detail == null && !panel.isOpen()
+                && !queue.isOpen() && !"starting".equals(state) && !"adding".equals(state)
+                && rooms().contains(home) && !home.equals(current()) && !queueId().isEmpty()
+                && "idle".equals(leader(current()).get("playback_state"));
+    }
+
+    private void scheduleReturn() {
+        int seconds = (int) number(settings.get("returnAfter"));
+        String home = text(settings.get("defaultRoom"));
+        if (seconds <= 0 || home.isEmpty() || !canReturn(home)) { cancelReturn(); return; }
+        if (returnTimer != null && idlePlayer.equals(queueId())) return;
+        cancelReturn();
+        idlePlayer = queueId();
+        returnTimer = worker.schedule(guarded(() -> {
+            boolean eligible = canReturn(home) && idlePlayer.equals(queueId());
+            returnTimer = null;
+            if (eligible) pick(home);
+        }), seconds, TimeUnit.SECONDS);
+    }
+
+    /** A queue edit follows the same speaker as the transport buttons. It never regroups rooms. */
+    String queueId() {
+        String room = current();
+        String id = text(leader(room).get("player_id"));
+        return available(room) && available(id) ? id : "";
+    }
+
+    String queueName() {
+        String id = queueId();
+        return name(id) + (grouped(id) ? " · Group" : "");
+    }
+
+    private String destination() { return everywhere ? "everywhere" : queueId(); }
+
+    boolean allRooms() { return everywhere; }
+
+    private void pollQueue() {
+        queueTimer = worker.schedule(guarded(() -> {
+            queueTimer = null;
+            if (queue.isOpen()) { queue.refresh(); pollQueue(); }
+        }), 5, TimeUnit.SECONDS);
+    }
+
+    void askQueue(String id, String command, Map<String, Object> args, PluginHost.CommandCallback done) {
+        changeRooms(command, args, () -> !id.isEmpty() && id.equals(queueId()), done);
+    }
+
+    /** Recheck the destination each time a busy kiosk is ready for another command. */
+    void changeRooms(String command, Map<String, Object> args, java.util.function.BooleanSupplier valid, PluginHost.CommandCallback done) {
+        if (!valid.getAsBoolean()) { done.onResult(false, null, "Room changed."); return; }
+        try { host.maCall(command, args, done); }
+        catch (IllegalStateException busy) {
+            if (!worker.isShutdown()) worker.schedule(guarded(() -> changeRooms(command, args, valid, done)), 400, TimeUnit.MILLISECONDS);
+        }
     }
 
     /** What a press on the player works on. */
@@ -539,20 +1025,23 @@ public final class MusicBrowser implements KioskPlugin {
         return !all.isEmpty() ? all : available(current()) ? Collections.singletonList(current()) : Collections.emptyList();
     }
 
-    private void transport(String command) {
-        String id = text(leader(current()).get("player_id"));
-        if (!id.isEmpty()) tell(command.equals("playPause") ? "play_pause" : command, id, null, null);
+    void transport(String command, String id) {
+        if (id.isEmpty()) return;
+        String action = command.equals("playPause") ? "play_pause" : command;
+        askQueue(id, "players/cmd/" + action, Collections.singletonMap("player_id", id),
+                (ok, data, reason) -> { if (!ok) host.log("Music Assistant, " + action + ": " + reason); });
     }
 
-    private boolean muted() {
-        List<String> all = targets();
+    boolean muted(List<String> all) {
         for (String id : all) if (!Boolean.TRUE.equals(players.get(id).get("volume_muted"))) return false;
         return !all.isEmpty();
     }
 
-    private void mute() {
-        boolean mute = !muted();
-        for (String id : targets()) tell("volume_mute", id, "muted", mute);
+    private void mute() { mute(targets()); }
+
+    void mute(List<String> all) {
+        boolean mute = !muted(all);
+        for (String id : all) tell("volume_mute", id, "muted", mute);
     }
 
     /** Music off: what the settings say, or else every room that plays. */
@@ -570,8 +1059,15 @@ public final class MusicBrowser implements KioskPlugin {
     }
 
     /** Steps are small when it's quiet. */
-    private void volume(boolean up) {
-        for (String speaker : targets()) {
+    private void volume(boolean up) { volume(up, targets()); }
+
+    Integer level(String id) {
+        Object value = volumes.containsKey(id) ? volumes.get(id) : speaker(id).get("volume_level");
+        return available(id) && value instanceof Number ? ((Number) value).intValue() : null;
+    }
+
+    void volume(boolean up, List<String> targets) {
+        for (String speaker : targets) {
             Object level = players.get(speaker).get("volume_level");
             if (!(level instanceof Number)) continue;
             int now = volumes.containsKey(speaker) ? volumes.get(speaker) : ((Number) level).intValue();
@@ -579,6 +1075,23 @@ public final class MusicBrowser implements KioskPlugin {
             volumes.put(speaker, Math.max(0, Math.min(100, up ? now + step : now - step)));
             if (Boolean.TRUE.equals(players.get(speaker).get("volume_muted"))) unmute.add(speaker);
         }
+        scheduleLevels();
+    }
+
+    static int percent(String value) {
+        if (!value.matches("[0-9]{1,3}")) return -1;
+        int n = Integer.parseInt(value);
+        return n <= 100 ? n : -1;
+    }
+
+    void setLevel(String id, int value) {
+        if (value < 0 || value > 100 || level(id) == null) return;
+        volumes.put(id, value);
+        unmute.remove(id);
+        scheduleLevels();
+    }
+
+    private void scheduleLevels() {
         publishRoom();
         // Kiosk Satellite allows 8 requests at a time, so quick taps on every speaker are sent as one change.
         if (send != null) send.cancel(false);
@@ -655,6 +1168,7 @@ public final class MusicBrowser implements KioskPlugin {
 
     /** At most four changes a second, which leaves room for the lists. */
     private void publishRoom() {
+        sound.roomChanged();
         if (roomLater != null && !roomLater.isDone()) return;
         long wait = roomAt + 250 - System.currentTimeMillis();
         if (wait > 0) { roomLater = worker.schedule(guarded(this::publishRoomNow), wait, TimeUnit.MILLISECONDS); return; }
@@ -663,6 +1177,13 @@ public final class MusicBrowser implements KioskPlugin {
 
     private void publishRoomNow() {
         String id = current();
+        queue.roomChanged();
+        panel.refresh();
+        if (detail != null && (!detail.room.equals(id) || !detail.target.equals(queueId()) || detail.every != everywhere)) {
+            closeDetails();
+            publish();
+        }
+        scheduleReturn();
         List<String> all = together();
         boolean every = everywhere && !all.isEmpty();
         Map<?, ?> player = players.get(id) == null ? Collections.emptyMap() : players.get(id), lead = leader(id);
@@ -671,22 +1192,24 @@ public final class MusicBrowser implements KioskPlugin {
         boolean on = available(id) && (playback.equals("playing") || playback.equals("paused")) && !text(media.get("title")).isEmpty();
         Map<String, Object> room = new HashMap<>();
         room.put("everywhere", every);
+        room.put("selected", id);
         room.put("name", every ? "Everywhere" : name(id));
+        room.put("target", destination());
+        room.put("group", !every && grouped(id));
         room.put("note", !playersRead ? "Loading…" : id.isEmpty() ? "No speakers found in Music Assistant" : !available(id) ? "This speaker isn’t available" : "Tap a cover to start");
         room.put("playing", on && playback.equals("playing"));
         room.put("title", on ? text(media.get("title")) : null);
         room.put("artist", text(media.get("artist")));
         String art = text(media.get("image_url"));
         room.put("art", !on || art.isEmpty() ? null : art.startsWith("/") ? base + art : art);
-        Object level = volumes.containsKey(id) ? volumes.get(id) : player.get("volume_level");
-        room.put("level", available(id) && level instanceof Number ? ((Number) level).intValue() : null);
-        room.put("muted", muted());
+        room.put("level", level(id));
+        room.put("muted", muted(targets()));
         progress(room, lead, media, on && playback.equals("playing"));
         room.put("rooms", buttons(id, every, !all.isEmpty()));
         if (on) offerNote = null;   // It worked.
         room.put("offer", every || on ? null : offer(id));
         String follows = text(player.get("synced_to"));
-        room.put("follows", every || !available(id) || !players.containsKey(follows) ? null : brief(name(follows)));
+        room.put("follows", every || !available(id) || !temporaryMember(id) ? null : brief(name(follows)));
         if (room.equals(shownRoom)) return;
         roomAt = System.currentTimeMillis();
         show("room", room);
@@ -695,6 +1218,9 @@ public final class MusicBrowser implements KioskPlugin {
 
     /** While it plays, the card counts on from when the song began, so nothing is published each second. */
     private void progress(Map<String, Object> room, Map<?, ?> lead, Map<?, ?> media, boolean playing) {
+        List<Object> currentItem = seekItem(lead, media);
+        if (!currentItem.equals(playingItem)) { playingItem = currentItem; seekKey++; }
+        room.put("seekKey", String.valueOf(seekKey));
         boolean own = media.get("elapsed_time") instanceof Number;
         double elapsed = number(own ? media.get("elapsed_time") : lead.get("elapsed_time")), length = number(media.get("duration"));
         double at = number(own ? media.get("elapsed_time_last_updated") : lead.get("elapsed_time_last_updated"));
@@ -706,9 +1232,31 @@ public final class MusicBrowser implements KioskPlugin {
         room.put("elapsed", null);
     }
 
+    private List<Object> seekItem(Map<?, ?> lead, Map<?, ?> media) {
+        return Arrays.asList(lead.get("player_id"), media.get("queue_item_id"), media.get("uri"),
+                media.get("title"), media.get("artist"), media.get("duration"));
+    }
+
+    private void seek(String key, String seconds) {
+        String target = queueId();
+        if (target.isEmpty() || !seconds.matches("[0-9]{1,9}")) return;
+        int position = Integer.parseInt(seconds);
+        Map<String, Object> args = new HashMap<>();
+        args.put("player_id", target);
+        args.put("position", position);
+        changeRooms("players/cmd/seek", args, () -> {
+            Map<?, ?> lead = leader(current());
+            if (!target.equals(queueId()) || !key.equals(String.valueOf(seekKey)) ||
+                    !(lead.get("current_media") instanceof Map)) return false;
+            Map<?, ?> media = (Map<?, ?>) lead.get("current_media");
+            return Arrays.asList("playing", "paused").contains(lead.get("playback_state")) &&
+                    seekItem(lead, media).equals(playingItem) && position < number(media.get("duration"));
+        }, (ok, result, reason) -> { if (!ok) host.log("Seek: " + plain(reason)); });
+    }
+
     /** Music in another room that the picked one could join or take over, while it plays nothing itself. */
     private Map<String, Object> offer(String id) {
-        if (!available(id)) return null;
+        if (!available(id) || grouped(id)) return null;
         for (String other : rooms()) {
             Map<?, ?> lead = leader(other);
             String from = text(lead.get("player_id"));
@@ -729,30 +1277,38 @@ public final class MusicBrowser implements KioskPlugin {
     /** Join plays the other room's music here too, in step. Move here takes it over, and the other room stops. */
     private void bring(String from, boolean move) {
         String id = current();
-        if (everywhere || id.isEmpty() || id.equals(from) || !available(id) || !players.containsKey(from)) return;
+        Map<String, Object> source = offer(id);
+        if (everywhere || source == null || !from.equals(source.get("key"))
+                || "playing".equals(leader(id).get("playback_state")) || "paused".equals(leader(id).get("playback_state"))) return;
         note(move ? "Moving…" : "Joining…", 15);
+        java.util.function.BooleanSupplier valid = () -> {
+            if (everywhere || !id.equals(current()) || !"idle".equals(leader(id).get("playback_state"))) return false;
+            Map<String, Object> now = offer(id);
+            return now != null && from.equals(now.get("key"));
+        };
         PluginHost.CommandCallback done = (ok, data, reason) -> later(() -> { if (!ok) note(plain(reason).isEmpty() ? SILENT : plain(reason), 10); });
         if (!move) {
             Map<String, Object> args = new HashMap<>();
             args.put("target_player", from);
             args.put("player_ids_to_add", Collections.singletonList(id));
-            ask("players/cmd/set_members", args, done);
+            changeRooms("players/cmd/set_members", args, valid, done);
             return;
         }
         Map<String, Object> args = new HashMap<>();
         args.put("source_queue_id", from);
         args.put("target_queue_id", id);
         args.put("auto_play", true);
-        Runnable transfer = () -> ask("player_queues/transfer", args, done);
-        if (text(players.get(id).get("synced_to")).isEmpty()) transfer.run();
-        else ask("players/cmd/ungroup", Collections.singletonMap("player_id", id), (ok, data, reason) -> later(() -> { if (ok) transfer.run(); else done.onResult(false, null, reason); }));
+        changeRooms("player_queues/transfer", args, valid, done);
     }
 
     /** Leave: the picked room stops playing the group's music. The room it followed plays on. */
     private void part() {
         String id = current();
-        if (everywhere || id.isEmpty() || !players.containsKey(id) || text(players.get(id).get("synced_to")).isEmpty()) return;
-        ask("players/cmd/ungroup", Collections.singletonMap("player_id", id), (ok, data, reason) -> later(() -> {
+        String target = queueId();
+        if (everywhere || !temporaryMember(id) || target.isEmpty()) return;
+        changeRooms("players/cmd/ungroup", Collections.singletonMap("player_id", id),
+                () -> !everywhere && id.equals(current()) && target.equals(queueId()) && temporaryMember(id),
+                (ok, data, reason) -> later(() -> {
             if (!ok) { host.log("Leave: " + reason); note(plain(reason).isEmpty() ? SILENT : plain(reason), 10); }
         }));
     }
@@ -792,6 +1348,7 @@ public final class MusicBrowser implements KioskPlugin {
         state = next;
         why = reason;
         if (next.equals("failed")) host.log("Play failed: " + reason);
+        scheduleReturn();
         publishUi();
         clear = worker.schedule(guarded(() -> { uri = ""; state = ""; why = null; publishUi(); }), seconds, TimeUnit.SECONDS);
     }
@@ -855,6 +1412,8 @@ public final class MusicBrowser implements KioskPlugin {
         ask("info", Collections.emptyMap(), (ok, data, reason) -> later(() -> {
             if (!ok || !(data instanceof Map)) { failed(reason); return; }
             base = text(((Map<?, ?>) data).get("base_url")).replaceAll("/+$", "");
+            String version = text(((Map<?, ?>) data).get("server_version"));
+            pagedDetails = !version.isEmpty() && !version.startsWith("2.10.");
             follow();
             loadPlayers("");
             loadFavorites();
@@ -878,20 +1437,36 @@ public final class MusicBrowser implements KioskPlugin {
             publish();
             loadShelf(order, at + 1);
         });
-        if (shelf.kind.equals("genres") || shelf.kind.equals("radios")) rest.run();
+        if (shelf.kind.equals("genres") || shelf.kind.equals("radios") || shelf.kind.equals("podcasts")) rest.run();
         else list(shelf, "last_played_desc", 8, new ArrayList<>(), rows -> { shelf.recent = rows; rest.run(); });
     }
 
-    /** What has a heart in Music Assistant. Songs stay out: hundreds of them would bury the rest. */
+    void playlistsChanged() {
+        if (detail != null && "playlist".equals(detail.parts[1])) {
+            detail.rows.clear();
+            detail.page(0);
+        }
+        Shelf lists = shelves.get("playlists");
+        list(lists, "sort_name", Integer.MAX_VALUE, new ArrayList<>(), rows -> {
+            lists.all = rows;
+            publish();
+            publishFavorites();
+        });
+    }
+
+    private boolean refreshFavoritesAgain;
+
+    /** What has a heart in Music Assistant. Songs and books have their own filters. */
     private void loadFavorites() {
         if (loadingFavorites || base.isEmpty()) return;
         loadingFavorites = true;
-        loadFavorites(new String[] {"playlists", "artists", "albums", "radios"}, 0, new ArrayList<>());
+        loadFavorites(new String[] {"playlists", "artists", "albums", "radios", "podcasts"}, 0, new ArrayList<>());
     }
 
     private void loadFavorites(String[] kinds, int at, List<Map<String, Object>> into) {
         if (at == kinds.length) {
             loadingFavorites = false;
+            if (refreshFavoritesAgain) { refreshFavoritesAgain = false; loadFavorites(); return; }
             favoritesRead = true;
             favorites = into;
             publishFavorites();
@@ -905,9 +1480,16 @@ public final class MusicBrowser implements KioskPlugin {
         args.put("limit", 40);
         args.put("order_by", "sort_name");
         ask("music/" + shelf.kind + "/library_items", args, (ok, data, reason) -> later(() -> {
-            // Keep what is on the screen when Music Assistant doesn't answer.
-            if (!ok || !(data instanceof List)) { loadingFavorites = false; host.log("Favorites failed: " + reason); return; }
-            for (Object row : (List<?>) data) if (row instanceof Map) into.add(tile((Map<?, ?>) row, shelf.kind, shelf.icon));
+            if (!ok || !(data instanceof List)) {
+                host.log("Favorites failed for " + shelf.kind + ": " + reason);
+                // A server that can't list podcasts can still supply the music favorites.
+                if (!shelf.kind.equals("podcasts")) { loadingFavorites = false; return; }
+                into.addAll(favoritePodcasts);
+            } else {
+                int before = into.size();
+                for (Object row : (List<?>) data) if (row instanceof Map) into.add(tile((Map<?, ?>) row, shelf.kind, shelf.icon));
+                if (shelf.kind.equals("podcasts")) favoritePodcasts = new ArrayList<>(into.subList(before, into.size()));
+            }
             loadFavorites(kinds, at + 1, into);
         }));
     }
@@ -953,7 +1535,7 @@ public final class MusicBrowser implements KioskPlugin {
     }
 
     private String favoritesNote() {
-        return !favorites.isEmpty() ? null : !favoritesRead ? (error != null ? error : "Loading…") : "No favorites yet. Tap the heart on a playlist, artist or album in Music Assistant.";
+        return !favorites.isEmpty() ? null : !favoritesRead ? (error != null ? error : "Loading…") : "No favorites yet. Tap a heart in Music Assistant.";
     }
 
     private interface Rows { void got(List<Map<String, Object>> rows); }
@@ -967,7 +1549,14 @@ public final class MusicBrowser implements KioskPlugin {
         args.put("order_by", order);
         if (shelf.kind.equals("genres")) args.put("hide_empty", true);
         ask("music/" + shelf.kind + "/library_items", args, (ok, data, reason) -> later(() -> {
-            if (!ok || !(data instanceof List)) { failed(reason); return; }
+            if (!ok || !(data instanceof List)) {
+                if (!shelf.kind.equals("podcasts")) { failed(reason); return; }
+                host.log("Podcasts failed: " + reason);
+                shelf.problem = "Couldn’t load podcasts.";
+                done.got(shelf.all);
+                return;
+            }
+            shelf.problem = null;
             int got = ((List<?>) data).size();
             for (Object row : (List<?>) data) into.add(row instanceof Map ? tile((Map<?, ?>) row, shelf.kind, shelf.icon) : new HashMap<>());
             if (got == limit && into.size() < want) list(shelf, order, want, into, done);
@@ -984,13 +1573,23 @@ public final class MusicBrowser implements KioskPlugin {
         worker.schedule(guarded(this::load), 30, TimeUnit.SECONDS);
     }
 
-    private Map<String, Object> tile(Map<?, ?> row, String kind, String icon) {
+    static Map<String, Object> tile(Map<?, ?> row, String kind, String icon) {
         Map<String, Object> tile = new HashMap<>();
         String sub = "";
         if (kind.equals("playlists")) sub = text(row.get("owner"));
-        else if (kind.equals("artists")) sub = "Artist radio";
+        else if (kind.equals("podcasts")) {
+            sub = text(row.get("publisher")).trim();
+            if (sub.isEmpty()) sub = "Podcast";
+        } else if (kind.equals("artists")) sub = "Artist radio";
         else if (kind.equals("genres")) sub = "Genre radio";
-        else if (row.get("artists") instanceof List) {
+        else if (kind.equals("audiobooks")) {
+            List<String> authors = new ArrayList<>();
+            if (row.get("authors") instanceof List) for (Object a : (List<?>) row.get("authors")) {
+                String name = a instanceof Map ? text(((Map<?, ?>) a).get("name")) : text(a);
+                if (!name.isEmpty()) authors.add(name);
+            }
+            sub = authors.isEmpty() ? "Audiobook" : String.join(", ", authors);
+        } else if (row.get("artists") instanceof List) {
             List<String> names = new ArrayList<>();
             for (Object a : (List<?>) row.get("artists")) if (a instanceof Map) names.add(text(((Map<?, ?>) a).get("name")));
             sub = String.join(", ", names);
@@ -1017,46 +1616,9 @@ public final class MusicBrowser implements KioskPlugin {
         return best == null ? "" : text(best.get("proxy_id"));
     }
 
-    // ---- Search ----
-
-    private void search(String words) {
-        int mine = ++searches;
-        tab = "search";
-        query = words;
-        results = new ArrayList<>();
-        searchNote = "Searching for “" + words + "”…";
-        publish();
-        Map<String, Object> args = new HashMap<>();
-        args.put("search_query", words);
-        args.put("media_types", Arrays.asList("artist", "track", "album", "playlist", "radio"));
-        args.put("limit", 6);
-        ask("music/search", args, (ok, data, reason) -> later(() -> {
-            if (mine != searches) return;
-            if (!ok || !(data instanceof Map)) searchNote = "The search didn’t work: " + plain(reason);
-            else {
-                Map<?, ?> found = (Map<?, ?>) data;
-                group(found, "artists", "artists", "mdi:account-music", "Artists", 3);
-                group(found, "tracks", "tracks", "mdi:music-note", "Songs", 6);
-                group(found, "albums", "albums", "mdi:album", "Albums", 6);
-                group(found, "playlists", "playlists", "mdi:playlist-music", "Playlists", 6);
-                group(found, "radio", "radios", "mdi:radio-tower", "Stations", 6);
-                searchNote = results.isEmpty() ? "Nothing found for “" + words + "”. Check the spelling or try fewer words." : null;
-            }
-            if (tab.equals("search")) publish();
-        }));
-    }
-
-    private void group(Map<?, ?> found, String key, String kind, String icon, String title, int most) {
-        List<Map<String, Object>> tiles = new ArrayList<>();
-        if (found.get(key) instanceof List) for (Object row : (List<?>) found.get(key)) {
-            if (row instanceof Map && tiles.size() < most) tiles.add(tile((Map<?, ?>) row, kind, icon));
-        }
-        if (!tiles.isEmpty()) results.add(section(title, "flat", tiles));
-    }
-
     // ---- What the card reads ----
 
-    private static Map<String, Object> section(String title, String style, List<Map<String, Object>> tiles) {
+    static Map<String, Object> section(String title, String style, List<Map<String, Object>> tiles) {
         Map<String, Object> section = new HashMap<>();
         section.put("title", title);
         section.put("style", style);
@@ -1064,15 +1626,24 @@ public final class MusicBrowser implements KioskPlugin {
         return section;
     }
 
-    private void publish() {
+    void publish() {
         List<Object> sections = new ArrayList<>();
         boolean more = false;
         String note = null;
-        if (tab.equals("search")) {
-            sections = results;
-            note = searchNote;
+        if (detail != null) {
+            // Only the open page takes space in Kiosk Satellite's shared card data.
+        } else if (explore.active()) {
+            sections = new ArrayList<>(explore.sections);
+            note = explore.note;
+        } else if (browse.active()) {
+            sections = new ArrayList<>(browse.sections);
+            note = browse.note;
         } else if (tab.equals("favorites")) {
-            if (!favorites.isEmpty()) sections.add(section("Favorites", "cover", first(favorites, PAGE)));
+            if (!favorites.isEmpty()) {
+                List<Map<String, Object>> shown = fitting(first(favorites, show));
+                sections.add(section("Favorites", "cover", shown));
+                more = shown.size() == show && favorites.size() > show && show < MOST;
+            }
             note = favoritesNote();
         } else if (tab.equals("radio")) {
             Shelf stations = shelves.get("radios"), genres = shelves.get("genres");
@@ -1095,17 +1666,29 @@ public final class MusicBrowser implements KioskPlugin {
                 if (shelf.all.size() > PAGE) all.put("letters", letters());
                 sections.add(all);
             } else note = error != null ? error : !read ? "Loading…" : "Nothing here yet.";
+            if (shelf.problem != null) note = shelf.problem;
             more = !full && rest.size() > show && show < MOST;
         }
         List<Object> steps = new ArrayList<>();
         for (int i = 0; i < 125; i++) steps.add(i);
         Map<String, Object> lib = new HashMap<>();
+        visibleTiles.clear();
+        for (Object group : sections) {
+            for (Object row : (List<?>) ((Map<?, ?>) group).get("items")) {
+                Map<?, ?> tile = (Map<?, ?>) row;
+                if (!text(tile.get("uri")).isEmpty()) visibleTiles.put(text(tile.get("uri")), tile);
+            }
+        }
+        if (detail != null) lib.put("detail", detail.data());
+        else if (explore.active()) lib.put("explore", explore.controls());
+        else if (browse.active()) lib.put("browse", browse.controls());
         lib.put("steps", steps);
         lib.put("width", width);
         lib.put("height", height);
         lib.put("base", base);
         lib.put("tab", tab);
-        lib.put("query", query);
+        lib.put("tabs", LibraryPage.TABS);
+        lib.put("query", browse.query);
         lib.put("sections", sections);
         lib.put("more", more);
         lib.put("note", note);
@@ -1129,11 +1712,16 @@ public final class MusicBrowser implements KioskPlugin {
         ui.put("uri", uri);
         ui.put("state", state);
         ui.put("why", why);
+        ui.put("preview", previewUri);
+        ui.put("previewStatus", previewStatus);
+        ui.put("previewLevel", previewLevel);
+        ui.put("dj", djPreview);
+        ui.put("outputNote", outputNote);
         show("ui", ui);
     }
 
     /** Kiosk Satellite takes ten changes a second. Past nine they wait, and only the newest of each is sent. */
-    private void show(String key, Map<String, Object> data) {
+    void show(String key, Map<String, Object> data) {
         waiting.remove(key);
         waiting.put(key, data);
         flush();
@@ -1154,17 +1742,24 @@ public final class MusicBrowser implements KioskPlugin {
     // ---- Small helpers ----
 
     /** As many tiles as fit, without the sort name the card doesn't read. Everything published shares 64 KB. */
-    private static List<Map<String, Object>> fitting(List<Map<String, Object>> tiles) {
-        List<Map<String, Object>> fit = new ArrayList<>();
-        int bytes = 0;
-        for (Map<String, Object> tile : tiles) {
-            Map<String, Object> one = new HashMap<>(tile);
-            one.remove("sort");
-            for (Map.Entry<String, Object> e : one.entrySet()) bytes += e.getKey().length() + 6 + text(e.getValue()).getBytes(StandardCharsets.UTF_8).length;
-            if (bytes > ROOM) break;
-            fit.add(one);
+    static final class TileBudget {
+        private int bytes;
+        List<Map<String, Object>> fitting(List<Map<String, Object>> tiles) {
+            List<Map<String, Object>> fit = new ArrayList<>();
+            for (Map<String, Object> tile : tiles) {
+                Map<String, Object> one = new HashMap<>(tile);
+                one.remove("sort");
+                bytes += 3;
+                for (Map.Entry<String, Object> e : one.entrySet()) bytes += e.getKey().length() + 6 + text(e.getValue()).getBytes(StandardCharsets.UTF_8).length;
+                if (bytes > ROOM) break;
+                fit.add(one);
+            }
+            return fit;
         }
-        return fit;
+    }
+
+    private static List<Map<String, Object>> fitting(List<Map<String, Object>> tiles) {
+        return new TileBudget().fitting(tiles);
     }
 
     private static List<Map<String, Object>> first(List<Map<String, Object>> list, int most) {
@@ -1172,20 +1767,24 @@ public final class MusicBrowser implements KioskPlugin {
     }
 
     /** Music Assistant's reason without the number in front of it. */
-    private static String plain(String reason) { return text(reason).replaceFirst("^\\d+: ", ""); }
+    static String plain(String reason) { return text(reason).replaceFirst("^\\d+: ", ""); }
 
     /** A name for a button. */
     private static String brief(String s) { return s.length() > 20 ? s.substring(0, 19) + "…" : s; }
 
-    private static String clip(String s) { return s.length() > 60 ? s.substring(0, 59) + "…" : s; }
+    static String clip(String s) { return s.length() > 60 ? s.substring(0, 59) + "…" : s; }
 
     /** Kiosk Satellite takes 20 requests a second and 8 at a time. One too many is asked again a moment later. */
-    private void ask(String command, Map<String, Object> args, PluginHost.CommandCallback done) {
+    void ask(String command, Map<String, Object> args, PluginHost.CommandCallback done) {
         try { host.maCall(command, args, done); }
         catch (IllegalStateException busy) { if (!worker.isShutdown()) worker.schedule(guarded(() -> ask(command, args, done)), 400, TimeUnit.MILLISECONDS); }
     }
 
-    private void later(Runnable work) {
+    void delay(Runnable work, int seconds) {
+        if (!worker.isShutdown()) worker.schedule(guarded(work), seconds, TimeUnit.SECONDS);
+    }
+
+    void later(Runnable work) {
         try { worker.execute(guarded(work)); } catch (RejectedExecutionException stopped) { /* The plugin is off. */ }
     }
 
@@ -1195,6 +1794,6 @@ public final class MusicBrowser implements KioskPlugin {
         };
     }
 
-    private static String text(Object o) { return o == null ? "" : String.valueOf(o); }
-    private static double number(Object o) { return o instanceof Number ? ((Number) o).doubleValue() : 0; }
+    static String text(Object o) { return o == null ? "" : String.valueOf(o); }
+    static double number(Object o) { return o instanceof Number ? ((Number) o).doubleValue() : 0; }
 }

@@ -4,6 +4,33 @@ All notable changes are recorded here. Format: [Keep a Changelog](https://keepac
 
 ## [Unreleased]
 
+### Added
+
+- Browse podcasts from your Music Assistant library and play a show with one tap. Podcasts with a heart also appear in Favorites on both cards.
+- The browser offers Show more in Favorites so you can reach shows beyond the first 60 covers.
+- Open a playlist, album, artist or podcast to choose a track or episode. Search also finds podcasts.
+- Preview a song on the kiosk, play it now, play it next or add it to the room's queue.
+- Choose Bluetooth headphones with DJ Preview. Samples start muted until the kiosk confirms the output. Losing the headset stops the sample and requires a fresh selection.
+- Open the queue from either card to change tracks, skip forward or back, shuffle, repeat, rearrange or remove entries and clear the queue with confirmation.
+- Choose a playing room to join or move from, add and remove speakers, and adjust each speaker or the whole group in Rooms.
+- Browse tracks and audiobooks by name, date added or favorites. Open an artist's albums, filter search by category and save or remove favorites.
+- Drag to seek, set a separate preview level and choose a sleep timer in the queue.
+- Explore recommendations and recently added tracks in Discover. Browse folders from connected providers.
+- Create playlists, save a song, remove a track with confirmation and reorder songs on supported providers.
+- Select the kiosk's Sendspin player from Rooms, set a default room and optionally return to it after inactivity.
+- Review and apply speaker tone controls and sound modes where Music Assistant offers them.
+
+### Changed
+
+- Music browser cards is now Music Assistant Dashboard Cards. The plugin ID, card keys and settings stay the same.
+- Playing a new selection in a grouped room keeps the speakers together. Use Leave or Separate in Rooms to play independently.
+- The plugin description and README explain how the cards follow the dashboard skin and how to move music between rooms.
+
+### Fixed
+
+- After a room or group change, a late tap on the previous queue's playback controls can no longer interrupt the new room.
+- The browser shows **Save** on songs and **Edit** on playlists. The options button and favorite heart remain recognizable on kiosks that show empty circles for some icons.
+
 ## [0.10.1] - 2026-12-25
 
 ### Changed

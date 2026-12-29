@@ -21,7 +21,25 @@ if stale:
 
 # A command the manifest doesn't list is refused by Kiosk Satellite before the plugin sees it.
 import json, re
+# Some kiosk versions render unsupported icons as identical circles. Keep these buttons identifiable.
+def card_nodes(value):
+    if isinstance(value, dict):
+        yield value
+        for child in value.values():
+            yield from card_nodes(child)
+    elif isinstance(value, list):
+        for child in value:
+            yield from card_nodes(child)
+
+browser = json.loads((root / 'assets/cards/browser.json').read_text(encoding='utf-8'))
+for path, labels in [('details/open/', ['•••']), ('details/favorite/', ['♥', '♡']), ('choose/playlist/', ['Save', 'Edit'])]:
+    buttons = [node for node in card_nodes(browser) if path in node.get('tap', {}).get('navigation_path', '')]
+    if not buttons or any(not all(label in button.get('child', {}).get('text', '') for label in labels) for button in buttons):
+        raise SystemExit(f'Missing browser button label for {path}')
+
 listed = {c['id'] for c in json.loads((root / 'kiosk-satellite-plugin.json').read_text())['commands']}
+if len(listed) > 20:
+    raise SystemExit('Kiosk Satellite accepts at most 20 plugin commands.')
 source = (root / 'src/io/github/mjcumming/musicbrowser/MusicBrowser.java').read_text()
 used = set(re.findall(r'case "(\w+)":', source.split('public void execute', 1)[1].split('private void open', 1)[0]))
 if used - listed:

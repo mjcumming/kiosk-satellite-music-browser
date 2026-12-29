@@ -8,12 +8,11 @@ import me.jxl.kiosk.plugins.PluginHost;
 
 /** Runs the plugin against a pretend Music Assistant and Home Assistant. Run it with tools/test.py. */
 public final class MusicBrowserTest {
-    static final class Fake implements PluginHost {
+    static class Fake implements PluginHost {
         final Map<String, Map<String, Object>> cards = new ConcurrentHashMap<>();
         final List<String> states = new CopyOnWriteArrayList<>(), ha = new CopyOnWriteArrayList<>(), logs = new CopyOnWriteArrayList<>();
         volatile boolean online = true, silent;
-        volatile String refusal, syncedTo, joinRefusal;
-        volatile List<String> members = Collections.emptyList();
+        volatile String refusal, joinRefusal;
         final List<String> ma = new CopyOnWriteArrayList<>();
         /** Three speakers that can play together, a television that can't, and some that must not show. */
         final Map<String, Map<String, Object>> speakers = new ConcurrentHashMap<>();
@@ -45,6 +44,9 @@ public final class MusicBrowserTest {
         @Override public void runAction(String setting, CommandCallback cb) { actions++; cb.onResult(true, null, null); }
         volatile int library = 3;
         volatile String item = "old";
+        final List<Map<String, Object>> podcasts = new ArrayList<>();
+        boolean podcastFailure;
+        int favoriteAlbums, favoriteArtists;
 
         @Override public void executeCommand(String c, Map<String, Object> a, CommandCallback cb) { cb.onResult(false, null, "no"); }
         @Override public void subscribe(String event) {}
@@ -66,12 +68,7 @@ public final class MusicBrowserTest {
                 if (!silent) item = "new" + System.nanoTime();
                 cb.onResult(true, null, null);
             } else if (c.startsWith("players/cmd/")) cb.onResult(true, null, null);
-            else if (c.equals("players/get")) {
-                Map<String, Object> player = new HashMap<>();
-                player.put("synced_to", syncedTo);
-                player.put("group_members", members);
-                cb.onResult(true, player, null);
-            } else if (c.equals("info")) cb.onResult(true, Collections.singletonMap("base_url", "http://ma"), null);
+            else if (c.equals("info")) cb.onResult(true, Collections.singletonMap("base_url", "http://ma"), null);
             else if (c.equals("player_queues/get")) {
                 Map<String, Object> q = new HashMap<>();
                 q.put("state", "playing");
@@ -84,6 +81,20 @@ public final class MusicBrowserTest {
                     row.put("media_type", r[0]); row.put("item_id", r[1]); row.put("provider", "library"); row.put("name", r[2]);
                     rows.add(row);
                 }
+                cb.onResult(true, rows, null);
+            } else if (c.equals("music/podcasts/library_items")) {
+                if (podcastFailure || !"sort_name".equals(a.get("order_by"))) { cb.onResult(false, null, "2: unavailable"); return; }
+                List<Object> rows = new ArrayList<>();
+                for (Map<String, Object> show : podcasts)
+                    if (!Boolean.TRUE.equals(a.get("favorite")) || Boolean.TRUE.equals(show.get("favorite"))) rows.add(show);
+                int start = Math.min(rows.size(), (int) a.getOrDefault("offset", 0));
+                int end = Math.min(rows.size(), start + (int) a.getOrDefault("limit", rows.size()));
+                cb.onResult(true, rows.subList(start, end), null);
+            } else if (Boolean.TRUE.equals(a.get("favorite")) && (c.equals("music/albums/library_items") || c.equals("music/artists/library_items"))) {
+                List<Object> rows = new ArrayList<>();
+                boolean album = c.contains("albums");
+                for (int i = 0; i < (album ? favoriteAlbums : favoriteArtists); i++)
+                    rows.add(Map.of("uri", "library://" + (album ? "album/" : "artist/") + i, "name", "Music " + i));
                 cb.onResult(true, rows, null);
             } else if (c.endsWith("library_items")) {
                 List<Object> rows = new ArrayList<>();
@@ -194,17 +205,28 @@ public final class MusicBrowserTest {
 
         host = new Fake();
         p = started(host);
-        host.members = Arrays.asList("qa", "qb", "qc");
+        host.speakers.get("qa").put("group_members", Arrays.asList("qa", "qb", "qc"));
+        update(p, host, "qa");
         play(p);
         Thread.sleep(300);
-        check(host.ma.size() == 3 && host.ma.get(0).contains("qb") && host.ma.get(1).contains("qc"), "a room that leads a group plays alone", host.ma);
+        check(host.ma.size() == 1 && host.ma.get(0).contains("queue_id=qa"), "Play on a group leader keeps its followers", host.ma);
         host.ma.clear();
-        host.members = Collections.emptyList();
-        host.syncedTo = "qb";
+        host.speakers.get("qa").put("group_members", Collections.emptyList());
+        host.speakers.get("qa").put("synced_to", "qb");
+        update(p, host, "qa");
+        run(p, "play", "library://playlist/1", "Stale", "-", "qa");
         run(p, "play", "library://playlist/2", "Two", "-");
         Thread.sleep(300);
-        check(host.ma.size() == 2 && host.ma.get(0).contains("qa") && host.ma.get(1).contains("queue_id=qa"), "a room that follows another leaves its group", host.ma);
+        check(host.ma.size() == 1 && host.ma.get(0).contains("queue_id=qb") && host.ma.get(0).contains("playlist/2"),
+            "a follower plays on the shared queue and ignores a tap from the old destination", host.ma);
         host.ma.clear();
+        host.speakers.get("qa").put("synced_to", "missing");
+        update(p, host, "qa");
+        play(p);
+        Thread.sleep(300);
+        check(host.ma.isEmpty() && host.states.contains("failed"), "a missing group leader never redirects Play to the follower", host.ma);
+        host.speakers.get("qa").remove("synced_to");
+        update(p, host, "qa");
         run(p, "everywhere");
         play(p);
         Thread.sleep(400);
@@ -233,7 +255,10 @@ public final class MusicBrowserTest {
         check(host.ma.toString().equals("[players/cmd/set_members {player_ids_to_add=[qa], target_player=qb}]"), "Join adds the picked room to the other room's group", host.ma);
         check("Joining…".equals(((Map<?, ?>) room(host).get("offer")).get("note")), "the player says Joining while Music Assistant works", room(host));
         host.ma.clear();
-        run(p, "move", "qb");
+        run(p, "move", "qb", "qc");
+        Thread.sleep(100);
+        check(host.ma.isEmpty(), "a Move here button from another room has expired", host.ma);
+        run(p, "move", "qb", "qa");
         Thread.sleep(300);
         check(host.ma.toString().equals("[player_queues/transfer {auto_play=true, source_queue_id=qb, target_queue_id=qa}]"), "Move here hands the other room's queue to the picked room", host.ma);
         host.ma.clear();
@@ -247,7 +272,10 @@ public final class MusicBrowserTest {
         check(room(host).get("offer") == null && "Crab".equals(room(host).get("title")), "once joined, the player shows the music and no offer", room(host));
         check("Room b".equals(room(host).get("follows")), "a joined room says whose group it follows", room(host));
         host.ma.clear();
-        run(p, "leave");
+        run(p, "leave", "qa", "qc");
+        Thread.sleep(100);
+        check(host.ma.isEmpty(), "a Leave button from a different group has expired", host.ma);
+        run(p, "leave", "qa", "qb");
         Thread.sleep(300);
         check(host.ma.toString().equals("[players/cmd/ungroup {player_id=qa}]"), "Leave takes only the picked room out of the group", host.ma);
         host.speakers.get("qa").remove("synced_to");
@@ -295,8 +323,80 @@ public final class MusicBrowserTest {
         Thread.sleep(1200);
         check(host.logs.isEmpty() && "playlists".equals(host.cards.get("lib").get("tab")), "a big library fits in what may be published", host.logs);
         p.stop();
+        podcasts();
+        PlaybackQueueTest.run();
+        RoomPanelTest.run();
+        BrowseTest.run();
+        FavoriteTest.run();
+        DestinationTest.run();
+        ExploreTest.run();
+        PlaylistEditorTest.run();
+        SoundPanelTest.run();
+        SelectionTest.run();
+        io.github.mjcumming.musicbrowser.DjPreviewTest.run();
         rooms();
         System.exit(failed ? 1 : 0);
+    }
+
+    static List<?> browserItems(Fake host) {
+        List<?> sections = (List<?>) host.cards.get("lib").get("sections");
+        return sections.isEmpty() ? Collections.emptyList() : (List<?>) ((Map<?, ?>) sections.get(0)).get("items");
+    }
+
+    static void openPodcasts(MusicBrowser p, Fake host) throws Exception {
+        run(p, "tab", "podcasts");
+        for (int i = 0; i < 100 && !"podcasts".equals(host.cards.get("lib").get("tab")); i++) Thread.sleep(20);
+    }
+
+    static void podcasts() throws Exception {
+        Map<String, Object> show = Map.of("uri", "library://podcast/9", "name", "Night Sky", "sort_name", "night sky",
+            "publisher", "Observatory", "image", Map.of("proxy_id", "moon"), "favorite", true);
+        Fake host = new Fake();
+        host.favoriteAlbums = 1;
+        host.podcasts.add(Map.of("uri", "library://podcast/4", "name", "Birds", "sort_name", "birds", "favorite", false));
+        host.podcasts.add(show);
+        MusicBrowser p = started(host);
+        for (Object items : Arrays.asList(host.cards.get("fav").get("items"), browserItems(host)))
+            check(((List<?>) items).size() == 2 && items.toString().matches(".*library://album/0.*library://podcast/9.*"),
+                "Favorites includes the album and only the podcast with a heart", items);
+        openPodcasts(p, host);
+        List<?> shows = browserItems(host);
+        check(shows.size() == 2 && shows.toString().matches(".*library://podcast/4.*library://podcast/9.*"),
+            "Podcasts shows the library in name order, including shows without a heart", shows);
+        if (shows.size() == 2) {
+            Map<?, ?> tile = (Map<?, ?>) shows.get(1);
+            Map<?, ?> bare = (Map<?, ?>) shows.get(0);
+            check("Night Sky".equals(tile.get("name")) && "Observatory".equals(tile.get("sub")) && "moon".equals(tile.get("img"))
+                && "Podcast".equals(bare.get("sub")) && "mdi:podcast".equals(bare.get("icon")), "a podcast shows its publisher and cover or icon", shows);
+            run(p, "room", "qb");
+            run(p, "play", (String) tile.get("uri"), (String) tile.get("name"), "-");
+            for (int i = 0; i < 100 && host.ma.isEmpty(); i++) Thread.sleep(20);
+            check(host.ma.toString().equals("[player_queues/play_media {media=library://podcast/9, option=replace, queue_id=qb}]"),
+                "one tap plays the podcast itself in the picked room", host.ma);
+        }
+        p.stop();
+
+        host = new Fake();
+        host.favoriteAlbums = host.favoriteArtists = 30;
+        host.podcasts.add(show);
+        p = started(host);
+        check(browserItems(host).size() == 60 && Boolean.TRUE.equals(host.cards.get("lib").get("more")), "a full page of favorites offers Show more", browserItems(host).size());
+        run(p, "more");
+        for (int i = 0; i < 100 && browserItems(host).size() == 60; i++) Thread.sleep(20);
+        check(browserItems(host).size() == 61 && browserItems(host).get(60).toString().contains("library://podcast/9")
+            && Boolean.FALSE.equals(host.cards.get("lib").get("more")), "Show more reaches the podcast after 60 music favorites", browserItems(host).size());
+        p.stop();
+
+        host = new Fake();
+        host.favoriteAlbums = 1;
+        host.podcastFailure = true;
+        p = started(host);
+        Map<?, ?> fav = host.cards.get("fav");
+        check(browserItems(host).toString().contains("library://album/0") && fav.get("items").toString().contains("library://album/0")
+            && ((List<?>) fav.get("lists")).size() == 3 && fav.get("recentNote") == null, "a failed podcast request leaves music favorites, playlists and Recent available", fav);
+        openPodcasts(p, host);
+        check("Couldn’t load podcasts.".equals(host.cards.get("lib").get("note")), "the podcast tab reports the failure", host.cards.get("lib").get("note"));
+        p.stop();
     }
 
     static Map<?, ?> room(Fake host) { return host.cards.get("room"); }
@@ -340,6 +440,20 @@ public final class MusicBrowserTest {
         update(p, host, "qb");
         check("Song".equals(room(host).get("title")) && "http://ma/imageproxy/x".equals(room(host).get("art")), "a room that follows another shows its song", room(host));
         check(names(host).endsWith("Everywhere"), "Everywhere stays while rooms play together", names(host));
+        String currentSeek = (String) room(host).get("seekKey");
+        host.ma.clear();
+        run(p, "playPause", "seek", currentSeek, "80");
+        run(p, "playPause", "seek", currentSeek, "200");
+        run(p, "playPause", "seek", currentSeek, "-1");
+        Thread.sleep(300);
+        check(host.ma.equals(List.of("players/cmd/seek {player_id=qa, position=80}")),
+              "dragging progress seeks on the leader within the track duration", host.ma);
+        host.ma.clear();
+        host.speakers.get("qa").put("current_media", Map.of("title", "Other", "duration", 200));
+        update(p, host, "qa");
+        run(p, "playPause", "seek", currentSeek, "55");
+        Thread.sleep(300);
+        check(host.ma.isEmpty(), "a late slider release cannot seek a new track", host.ma);
         host.ma.clear();
         run(p, "next");
         run(p, "off");
